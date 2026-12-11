@@ -2,6 +2,7 @@
 import json
 from odoo import _, api, fields, models
 from ..models.common import MILK, BASIS, METHOD
+from odoo.exceptions import AccessError
 
 class Calculator(models.TransientModel):
     _name = 'gt.dairy.calculator'
@@ -25,6 +26,27 @@ class Calculator(models.TransientModel):
     gross_amount = fields.Monetary(readonly=True)
     result_json = fields.Text(readonly=True, string='Calculation details')
 
+    _result_fields = frozenset({'chart_id', 'revision_number', 'pricing_method', 'matrix_cell_id', 'unit_rate', 'gross_amount', 'result_json', 'currency_id'})
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        clean = []
+        for vals in vals_list:
+            if self._result_fields & vals.keys():
+                raise AccessError(_('Calculator results can only be set by the pricing service.'))
+            clean.append(dict(vals) | self._empty_result())
+        return super().create(clean)
+
+    @api.model
+    def _empty_result(self):
+        return {'chart_id': False, 'revision_number': 0, 'pricing_method': False,
+                'matrix_cell_id': False, 'unit_rate': 0, 'gross_amount': 0, 'result_json': False}
+
+    def write(self, vals):
+        if self._result_fields & vals.keys():
+            raise AccessError(_('Calculator results can only be set by the pricing service.'))
+        return super().write(dict(vals) | self._empty_result())
+
     @api.onchange('company_id')
     def _onchange_company_id(self):
         self.center_id = False
@@ -41,5 +63,5 @@ class Calculator(models.TransientModel):
         self.check_access('write')
         result = self.env['gt.dairy.pricing'].calculate(self.company_id.id, self.center_id.id, self.milk_type,
             self.business_date, self.quantity_basis, self.quantity, self.fat, self.snf if self.snf_provided else None)
-        self.write({k: result[k] for k in ('chart_id', 'revision_number', 'pricing_method', 'matrix_cell_id', 'unit_rate', 'gross_amount')} | {'result_json': json.dumps(result, indent=2)})
+        super(Calculator, self).write({k: result[k] for k in ('chart_id', 'revision_number', 'pricing_method', 'matrix_cell_id', 'unit_rate', 'gross_amount')} | {'result_json': json.dumps(result, indent=2)})
         return {'type': 'ir.actions.act_window', 'res_model': self._name, 'res_id': self.id, 'view_mode': 'form', 'target': 'new'}
