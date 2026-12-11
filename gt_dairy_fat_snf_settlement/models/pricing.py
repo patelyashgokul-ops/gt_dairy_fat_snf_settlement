@@ -46,6 +46,7 @@ class Pricing(models.AbstractModel):
         if s is not None and not number(c.snf_minimum, 'SNF', '.01') <= s <= number(c.snf_maximum, 'SNF', '.01'):
             raise ValidationError(_('SNF is outside the configured chart limits.'))
         cell = None
+        cell_details = None
         coefficients = {}
         if c.pricing_method == 'matrix':
             cells = c.line_ids.filtered(lambda l: number(l.fat_from, 'FAT', '.01') <= f < number(l.fat_to, 'FAT', '.01') and number(l.snf_from, 'SNF', '.01') <= s < number(l.snf_to, 'SNF', '.01'))
@@ -53,6 +54,7 @@ class Pricing(models.AbstractModel):
                 raise ValidationError(_('No exact eligible FAT/SNF matrix cell exists; upper boundaries are exclusive.'))
             cell = cells.id
             raw = number(cells.rate, 'Rate')
+            cell_details = {'id': cell, 'rate': str(raw)} | {k: str(number(cells[k], k, '.01')) for k in ('fat_from', 'fat_to', 'snf_from', 'snf_to')}
         else:
             fr = number(c.fat_point_rate, 'FAT point rate')
             sr = number(c.snf_point_rate, 'SNF point rate')
@@ -76,7 +78,7 @@ class Pricing(models.AbstractModel):
                 'pricing_method': c.pricing_method, 'company_id': company.id, 'center_id': center.id,
                 'business_date': str(date), 'milk_type': milk_type, 'quantity': str(q), 'quantity_basis': quantity_basis,
                 'fat': str(f), 'snf': str(s) if s is not None else None, 'matrix_cell_id': cell,
-                'coefficients': coefficients, 'unit_rate': str(unit), 'gross_amount': str(gross),
+                'matrix_cell': cell_details, 'coefficients': coefficients, 'unit_rate': str(unit), 'gross_amount': str(gross),
                 'currency_id': company.currency_id.id,
                 'rounding': {'measurement_quantum': '0.01', 'unit_rate_quantum': str(quantum),
                              'currency_quantum': str(rounding), 'mode': 'ROUND_HALF_UP'}}
