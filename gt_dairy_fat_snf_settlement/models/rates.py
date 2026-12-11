@@ -43,7 +43,9 @@ class Chart(models.Model):
         self._require_role('manager', 'administrator')
         result = []
         for vals in vals_list:
-            vals = normalize_configuration(vals)
+            vals = self.default_get(['name', 'effective_from', 'effective_to']) | normalize_configuration(vals)
+            if not (vals.get('name') or '').strip() or not vals.get('effective_from') or not vals.get('effective_to'):
+                raise ValidationError(_('A name and both effective dates are required.'))
             if any(k in vals for k in ('approved_by', 'approved_at', 'previous_chart_id', 'revision_number', 'currency_id', 'fat_point_rate_set', 'snf_point_rate_set')) or vals.get('state', 'draft') != 'draft':
                 raise AccessError(_('Approval and revision metadata are controlled by workflow actions.'))
             company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
@@ -65,6 +67,8 @@ class Chart(models.Model):
     def write(self, vals):
         self._require_role('manager', 'administrator')
         self._lock()
+        if any(key in vals and not vals[key] for key in ('name', 'effective_from', 'effective_to')):
+            raise ValidationError(_('A name and both effective dates are required.'))
         if {'state', 'approved_by', 'approved_at', 'reference', 'revision_number', 'previous_chart_id', 'currency_id', 'fat_point_rate_set', 'snf_point_rate_set'} & vals.keys():
             raise AccessError(_('Use the authorized rate workflow actions.'))
         if any(c.state != 'draft' for c in self):
