@@ -1,5 +1,4 @@
 # Copyright 2026 Golok Technology. License OPL-1.
-import base64
 import binascii
 import csv
 import hashlib
@@ -176,7 +175,20 @@ class CollectionImport(models.Model):
         codes = {raw.get('farmer_code', '').strip().upper() for _, raw, _ in rows}
         farmers = {f.farmer_code: f for f in self.env['gt.dairy.farmer'].search([
             ('company_id', '=', self.company_id.id), ('farmer_code', 'in', list(codes))])}
-        existing = self.env['gt.dairy.collection'].search([('company_id', '=', self.company_id.id), ('center_id', '=', self.center_id.id)])
+        dates = set()
+        for _, raw, _ in rows:
+            try:
+                if date := fields.Date.to_date(raw.get('collection_date', '').strip()): dates.add(str(date))
+            except (ValueError, TypeError): pass
+        source_refs = {raw.get('source_reference', '').strip() for _, raw, _ in rows} - {''}
+        CollectionModel = self.env['gt.dairy.collection']
+        domain = [('company_id', '=', self.company_id.id), ('center_id', '=', self.center_id.id), '|', '&',
+            ('farmer_id', 'in', [f.id for f in farmers.values()]), ('collection_date', 'in', list(dates)), '&',
+            ('source_type', '=', 'csv'), ('source_reference', 'in', list(source_refs))]
+        existing, last = CollectionModel.browse(), 0
+        while chunk := CollectionModel.search(domain + [('id', '>', last)], order='id', limit=1000):
+            existing |= chunk
+            last = chunk[-1].id
         keys, sources = {}, {}
         for r in existing:
             if r.state == 'approved' or (r.state in ('draft', 'submitted') and not r.correction_of_id):
@@ -293,6 +305,8 @@ class ImportLine(models.Model):
     def write(self, vals): raise AccessError(_('Re-upload the file to change staged input and invalidate validation.'))
     def unlink(self): raise AccessError(_('Staging rows are protected.'))
     @api.model
-    def _stage(self, vals_list): return super().create(vals_list)
+    def _stage(self, vals_list):
+        safe = self.with_context({k: v for k, v in self.env.context.items() if not k.startswith('default_')})
+        return super(ImportLine, safe).create(vals_list)
     def _remove(self): return super().unlink()
     def _link(self, record): return super().write({'collection_id': record.id})

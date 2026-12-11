@@ -1,6 +1,6 @@
 # Dairy FAT/SNF Settlement
 
-Phase 1 foundation for Odoo 20 Community. Publisher: Golok Technology. Version: 20.0.1.0.0. License: OPL-1. Commercial price: USD 249. Support: patelyash.gokul@gmail.com.
+Phase 2 milk procurement for Odoo 20 Community. Publisher: Golok Technology. Version: 20.0.2.0.0. License: OPL-1. Commercial price: USD 249. Support: patelyash.gokul@gmail.com.
 
 Install `gt_dairy_fat_snf_settlement` from the custom addons path. Direct dependencies are `base` and `mail`; Accounting is intentionally deferred to Phase 4. Assign Dairy Administrator through the standard Odoo user administration first. Dairy Administrators can subsequently use Configuration / Dairy Access to assign only dairy roles to existing internal users whose companies are all authorized to the acting administrator. Other application groups are preserved. Dairy access spans the target user's companies.
 

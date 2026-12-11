@@ -26,7 +26,7 @@ class Collection(models.Model):
 
     name = fields.Char(required=True, readonly=True, copy=False, index=True, default='/')
     company_id = fields.Many2one('res.company', required=True, default=lambda s: s.env.company, index=True)
-    currency_id = fields.Many2one('res.currency', required=True, readonly=True)
+    currency_id = fields.Many2one('res.currency', required=True, readonly=True, default=lambda s: s.env.company.currency_id)
     center_id = fields.Many2one('gt.dairy.center', required=True, check_company=True, ondelete='restrict', index=True)
     farmer_id = fields.Many2one('gt.dairy.farmer', required=True, check_company=True, ondelete='restrict', index=True)
     partner_id = fields.Many2one('res.partner', required=True, readonly=True, ondelete='restrict', check_company=True)
@@ -56,6 +56,8 @@ class Collection(models.Model):
     preview_unit_rate = fields.Float(compute='_preview', digits=(16, 6), aggregator=False)
     preview_gross_amount = fields.Monetary(compute='_preview', aggregator=False)
     preview_chart_id = fields.Many2one('gt.dairy.rate.chart', compute='_preview')
+    display_unit_rate = fields.Float(string='Unit Rate', compute='_display_price', digits=(16, 6), aggregator=False)
+    display_gross_amount = fields.Monetary(string='Gross Amount', compute='_display_price', aggregator=False)
     state = fields.Selection([(s, s.title()) for s in ACTIVE + ['rejected', 'superseded', 'cancelled']], required=True, default='draft', readonly=True, copy=False, index=True)
     collected_by = fields.Many2one('res.users', readonly=True)
     submitted_by = fields.Many2one('res.users', readonly=True)
@@ -123,22 +125,30 @@ class Collection(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         self._operator()
-        result = []
+        result, seen, seen_sources = [], set(), set()
         # Ignore forged context defaults for every protected field.
-        safe = self.with_context({k: v for k, v in self.env.context.items() if not k.startswith('default_') or k[8:] not in PROTECTED})
+        safe = self.with_context({k: v for k, v in self.env.context.items() if not k.startswith('default_') or k[8:] in INPUTS})
+        defaults = safe.default_get(list(INPUTS))
+        companies = self.env['res.company'].browse(sorted({v.get('company_id') or defaults.get('company_id') or self.env.company.id for v in vals_list}))
+        self._company_lock(companies)
+        sequences = {c.id: self._code_sequence(c, 'collection').with_company(c) for c in companies}
+        # Prefetch all masters once; do not issue one exists/read query per CSV row.
+        farmers = self.env['gt.dairy.farmer'].browse(list({v.get('farmer_id') or defaults.get('farmer_id') for v in vals_list} - {False, None})).exists()
+        centers = self.env['gt.dairy.center'].browse(list({v.get('center_id') or defaults.get('center_id') for v in vals_list} - {False, None})).exists()
+        farmers.check_access('read'); centers.check_access('read')
+        farmer_map = {r.id: r for r in farmers}
+        center_map = {r.id: r for r in centers}
         for supplied in vals_list:
             if set(supplied) - INPUTS:
                 raise AccessError(_('Collection lifecycle and pricing fields are server controlled.'))
-            vals = safe.default_get(list(INPUTS)) | dict(supplied)
+            vals = defaults | dict(supplied)
             vals = self._raw(vals)
             company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
-            self._company_lock(company)
-            farmer = self.env['gt.dairy.farmer'].browse(vals.get('farmer_id')).exists()
-            center = self.env['gt.dairy.center'].browse(vals.get('center_id')).exists()
-            farmer.check_access('read'); center.check_access('read')
+            farmer = farmer_map.get(vals.get('farmer_id'))
+            center = center_map.get(vals.get('center_id'))
             if not farmer or not center:
                 raise ValidationError(_('Select a farmer and collection centre.'))
-            vals.update(name=self._next_code(company, 'collection'), company_id=company.id,
+            vals.update(name=sequences[company.id]._next(), company_id=company.id,
                 currency_id=company.currency_id.id, partner_id=farmer.partner_id.id,
                 farmer_identity={'id': farmer.id, 'code': farmer.farmer_code, 'partner_id': farmer.partner_id.id, 'name': farmer.partner_id.name},
                 center_identity={'id': center.id, 'code': center.code, 'name': center.name},
@@ -153,10 +163,36 @@ class Collection(models.Model):
             vals = {k: False for k in PROTECTED - {'currency_id', 'name', 'partner_id', 'state'}} | vals
             probe = safe.new(vals)
             probe._validate_inputs()
-            probe._duplicates()
+            key = tuple(probe[k].id if k.endswith('_id') else probe[k] for k in IDENTITY)
+            source = (company.id, center.id, probe.source_type, probe.source_reference)
+            if key in seen or (probe.source_reference and source in seen_sources):
+                raise ValidationError(_('Duplicate collection or source reference within the requested rows.'))
+            seen.add(key)
+            if probe.source_reference: seen_sources.add(source)
             result.append(vals)
+        # One bounded set of lookups for the complete request, followed by the
+        # authoritative partial unique indexes. All writers hold the company lock.
+        candidates = self._conflicting_records(result)
+        for record in candidates:
+            key = tuple(record[k].id if k.endswith('_id') else record[k] for k in IDENTITY)
+            source = (record.company_id.id, record.center_id.id, record.source_type, record.source_reference)
+            if ((record.state == 'approved' or (record.state in ('draft', 'submitted') and not record.correction_of_id)) and key in seen) or (record.source_reference and source in seen_sources):
+                raise ValidationError(_('Duplicate collection or source reference: %s', record.name))
         records = super(Collection, safe).create(result)
-        records._duplicates()  # catches duplicates inside create_multi too
+        return records
+
+    @api.model
+    def _conflicting_records(self, values):
+        if not values: return self.browse()
+        domain = [('company_id', 'in', list({v['company_id'] for v in values})),
+            ('center_id', 'in', list({v['center_id'] for v in values})), '|', '&',
+            ('farmer_id', 'in', list({v['farmer_id'] for v in values})),
+            ('collection_date', 'in', list({v['collection_date'] for v in values})),
+            ('source_reference', 'in', list({v.get('source_reference') for v in values} - {False, None, ''}))]
+        records, last = self.browse(), 0
+        while chunk := self.search(domain + [('id', '>', last)], order='id', limit=1000):
+            records |= chunk
+            last = chunk[-1].id
         return records
 
     def write(self, vals):
@@ -240,7 +276,7 @@ class Collection(models.Model):
             'fat_provided': self.fat_provided, 'snf_provided': self.snf_provided,
             'shift': self.shift}
 
-    @api.depends('state', 'company_id', 'center_id', 'farmer_id', 'collection_date', 'shift', 'milk_type',
+    @api.depends('state', 'company_id', 'company_id.currency_id.rounding', 'center_id', 'center_id.active', 'farmer_id', 'farmer_id.active', 'farmer_id.center_id', 'collection_date', 'shift', 'milk_type',
         'quantity_basis', 'quantity', 'fat_percentage', 'snf_percentage', 'fat_provided', 'snf_provided')
     def _preview(self):
         cache = {}
@@ -263,6 +299,12 @@ class Collection(models.Model):
                     r.quality_status = 'pending' if not r.fat_provided else 'exception'
                     r.quality_exception_reason = str(exc)
 
+    @api.depends('state', 'unit_rate', 'gross_amount', 'preview_unit_rate', 'preview_gross_amount')
+    def _display_price(self):
+        for r in self:
+            r.display_unit_rate = r.preview_unit_rate if r.state == 'draft' else r.unit_rate
+            r.display_gross_amount = r.preview_gross_amount if r.state == 'draft' else r.gross_amount
+
     @api.model
     def _search_quality(self, operator, value):
         # Quality depends on current historical configuration. Bound evaluation in
@@ -284,6 +326,17 @@ class Collection(models.Model):
             self.collection_date = self.center_id._business_today()
             if self.farmer_id.center_id != self.center_id:
                 self.farmer_id = False
+
+    @api.onchange('farmer_id')
+    def _onchange_farmer(self):
+        self.partner_id = self.farmer_id.partner_id
+
+    @api.onchange('company_id')
+    def _onchange_company(self):
+        self.currency_id = self.company_id.currency_id
+        if self.center_id.company_id != self.company_id:
+            self.center_id = False
+            self.farmer_id = False
 
     def _event(self, old, new, reason):
         self.env['gt.dairy.audit']._event(self, old, new, reason, {
@@ -422,6 +475,21 @@ class Center(models.Model):
 
     def _has_operational_use(self):
         return super()._has_operational_use() or bool(self.env['gt.dairy.collection'].sudo().search_count([('center_id', 'in', self.ids)]))
+
+
+class Chart(models.Model):
+    _inherit = 'gt.dairy.rate.chart'
+
+    def _check_locked_business_usage(self):
+        super()._check_locked_business_usage()
+        if self.env['gt.dairy.collection'].sudo().search_count([('rate_chart_id', 'in', self.ids), ('state', 'in', ['approved', 'superseded'])]):
+            raise ValidationError(_('This chart belongs to immutable collection history.'))
+
+    def action_approve(self):
+        result = super().action_approve()
+        self.env['gt.dairy.collection'].invalidate_model(['quality_status', 'quality_exception_reason',
+            'preview_unit_rate', 'preview_gross_amount', 'preview_chart_id'])
+        return result
 
 
 class Farmer(models.Model):

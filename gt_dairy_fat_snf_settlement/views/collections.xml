@@ -1,7 +1,7 @@
 <odoo>
 <record id="view_collection_list" model="ir.ui.view"><field name="name">gt.dairy.collection.list</field><field name="model">gt.dairy.collection</field><field name="arch" type="xml">
 <list decoration-danger="quality_status == 'exception'" decoration-muted="state in ('cancelled', 'superseded')">
-<field name="name"/><field name="collection_date"/><field name="shift"/><field name="farmer_id"/><field name="center_id"/><field name="milk_type"/><field name="quantity"/><field name="quantity_basis"/><field name="fat_provided" optional="hide"/><field name="fat_percentage"/><field name="snf_provided" optional="hide"/><field name="snf_percentage"/><field name="unit_rate"/><field name="gross_amount"/><field name="currency_id" column_invisible="True"/><field name="quality_status" widget="badge"/><field name="state" widget="badge"/><field name="company_id" groups="base.group_multi_company"/>
+<field name="name"/><field name="collection_date"/><field name="shift"/><field name="farmer_id"/><field name="center_id"/><field name="milk_type"/><field name="quantity"/><field name="quantity_basis"/><field name="fat_provided" optional="hide"/><field name="fat_percentage"/><field name="snf_provided" optional="hide"/><field name="snf_percentage"/><field name="display_unit_rate"/><field name="display_gross_amount"/><field name="currency_id" column_invisible="True"/><field name="quality_status" widget="badge"/><field name="state" widget="badge"/><field name="company_id" groups="base.group_multi_company"/>
 </list></field></record>
 <record id="view_collection_form" model="ir.ui.view"><field name="name">gt.dairy.collection.form</field><field name="model">gt.dairy.collection</field><field name="arch" type="xml">
 <form><header>

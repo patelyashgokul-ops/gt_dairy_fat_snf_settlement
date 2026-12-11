@@ -30,6 +30,10 @@ class DairyMixin(models.AbstractModel):
 
     @api.model
     def _next_code(self, company, kind):
+        return self._code_sequence(company, kind).with_company(company)._next()
+
+    @api.model
+    def _code_sequence(self, company, kind):
         # Serialize lazy sequence provisioning per company; no global fallback.
         self.env.cr.execute('UPDATE res_company SET write_date=write_date WHERE id=%s', [company.id])
         seqs = self.env['ir.sequence'].sudo()
@@ -38,7 +42,7 @@ class DairyMixin(models.AbstractModel):
         if not seq:
             seq = seqs.create({'name': 'Dairy ' + kind, 'code': code, 'company_id': company.id,
                               'prefix': {'farmer': 'F', 'chart': 'RC', 'collection': 'MC', 'import': 'IMP'}.get(kind, kind.upper()) + str(company.id) + '/', 'padding': 6})
-        return seq.with_company(company)._next()
+        return seq
 
 class Audit(models.Model):
     _name = 'gt.dairy.audit'
@@ -68,14 +72,16 @@ class Audit(models.Model):
 
     @api.model
     def _log(self, chart, old, new, reason):
-        return super(Audit, self.sudo()).create({'chart_id': chart.id, 'company_id': chart.company_id.id,
+        safe = self.sudo().with_context({k: v for k, v in self.env.context.items() if not k.startswith('default_')})
+        return super(Audit, safe).create({'chart_id': chart.id, 'company_id': chart.company_id.id,
             'user_id': self.env.uid, 'occurred_at': fields.Datetime.now(),
             'previous_state': old, 'new_state': new, 'reason': reason})
 
     @api.model
     def _event(self, record, old, new, reason, evidence=None):
         record.check_access('read')
-        return super(Audit, self.sudo()).create({
+        safe = self.sudo().with_context({k: v for k, v in self.env.context.items() if not k.startswith('default_')})
+        return super(Audit, safe).create({
             'collection_id' if record._name == 'gt.dairy.collection' else 'import_id': record.id,
             'company_id': record.company_id.id, 'user_id': self.env.uid,
             'occurred_at': fields.Datetime.now(), 'previous_state': old,
