@@ -8,6 +8,7 @@ import json
 import re
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools.binary import BinaryBytes
 from .collection import Collection, IDENTITY, PROTECTED
 from .common import number
 
@@ -48,7 +49,7 @@ class CollectionImport(models.Model):
     @api.depends('company_id')
     def _template(self):
         data = (','.join(REQUIRED + OPTIONAL) + '\n').encode('utf-8-sig')
-        for r in self: r.template_file = base64.b64encode(data)
+        for r in self: r.template_file = BinaryBytes(data)
 
     def _lock(self):
         self.check_access('write')
@@ -68,6 +69,7 @@ class CollectionImport(models.Model):
         for v in vals_list:
             if set(v) - allowed: raise AccessError(_('Import metadata is server controlled.'))
             vals = safe.default_get(list(allowed)) | dict(v)
+            vals = self._file_values(vals)
             company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
             self.env['gt.dairy.collection']._company_lock(company)
             vals.update(name=self._next_code(company, 'import'), company_id=company.id, state='draft')
@@ -89,6 +91,7 @@ class CollectionImport(models.Model):
             raise AccessError(_('Import lifecycle, company and staging are server controlled.'))
         if any(r.state not in ('draft', 'validated', 'failed') for r in self):
             raise UserError(_('Imported or cancelled batches are immutable.'))
+        vals = self._file_values(vals)
         self.line_ids._remove()
         result = super().write(vals | {'state': 'draft', 'source_checksum': False, 'error_summary': False,
             'total_rows': 0, 'valid_rows': 0, 'invalid_rows': 0, 'duplicate_rows': 0, 'diagnostic_file': False})
@@ -101,12 +104,25 @@ class CollectionImport(models.Model):
     def copy(self, default=None):
         raise UserError(_('Upload a new batch explicitly.'))
 
+    @api.model
+    def _file_values(self, vals):
+        vals = dict(vals)
+        if 'source_file' in vals:
+            try:
+                binary = self._fields['source_file'].convert_to_cache(vals['source_file'], self)
+                if not binary or binary.size > MAX_BYTES:
+                    raise ValidationError(_('Upload a nonempty CSV file of at most 2 MiB.'))
+                vals['source_file'] = binary
+            except (ValueError, TypeError, binascii.Error):
+                raise ValidationError(_('Invalid encoded upload.')) from None
+        return vals
+
     def _parse(self):
         self.ensure_one()
         try:
-            if len(self.source_file or b'') > (MAX_BYTES + 2) * 4 // 3 + 4:
+            if self.source_file.size > MAX_BYTES:
                 raise ValidationError(_('CSV exceeds the 2 MiB upload limit.'))
-            raw = base64.b64decode(self.source_file or b'', validate=True)
+            raw = self.source_file.content
             if len(raw) > MAX_BYTES: raise ValidationError(_('CSV exceeds the 2 MiB upload limit.'))
             content = raw.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
             if '\x00' in content: raise ValidationError(_('NUL characters are prohibited.'))
@@ -154,7 +170,7 @@ class CollectionImport(models.Model):
                     raise ValidationError(_('Use finite decimal numbers with a period: %s', k))
                 vals[k] = float(number(text, k))
             elif k == 'quantity': raise ValidationError(_('Quantity is required.'))
-        return vals
+        return self.env['gt.dairy.collection']._raw(vals)
 
     def _validate_rows(self, rows):
         codes = {raw.get('farmer_code', '').strip().upper() for _, raw, _ in rows}
@@ -198,7 +214,7 @@ class CollectionImport(models.Model):
             return "'" + text if text.lstrip().startswith(('=', '+', '-', '@', '\t', '\r', '\n')) else text
         for v in lines:
             writer.writerow([v['row_number'], v['validation_status'], safe(v['validation_messages']), safe(v['raw_values'].get('farmer_code', ''))])
-        return base64.b64encode(out.getvalue().encode('utf-8-sig'))
+        return BinaryBytes(out.getvalue().encode('utf-8-sig'))
 
     def _store_validation(self, results, checksum=False, error=False):
         self.line_ids._remove()

@@ -172,6 +172,12 @@ class Collection(models.Model):
         for r in self:
             merged = {k: r[k] for k in ('quantity', 'fat_percentage', 'snf_percentage')} | vals
             self._raw(merged)
+            prospective = {k: r[k].id if k.endswith('_id') else r[k] for k in INPUTS}
+            prospective.update(currency_id=r.currency_id.id, partner_id=r.partner_id.id,
+                correction_of_id=r.correction_of_id.id, state='draft')
+            probe = self.new(prospective | vals)
+            probe._validate_inputs()
+            probe._duplicates(exclude=r.ids)
         result = super().write(vals)
         for r in self:
             if {'farmer_id', 'center_id'} & vals.keys():
@@ -237,6 +243,7 @@ class Collection(models.Model):
     @api.depends('state', 'company_id', 'center_id', 'farmer_id', 'collection_date', 'shift', 'milk_type',
         'quantity_basis', 'quantity', 'fat_percentage', 'snf_percentage', 'fat_provided', 'snf_provided')
     def _preview(self):
+        cache = {}
         for r in self:
             r.preview_unit_rate = r.preview_gross_amount = 0
             r.preview_chart_id = False
@@ -247,7 +254,7 @@ class Collection(models.Model):
                 r.quality_status = 'rejected'
             else:
                 try:
-                    result = r._calculate()
+                    result = r._calculate(cache)
                     r.preview_unit_rate = float(result['unit_rate'])
                     r.preview_gross_amount = float(result['gross_amount'])
                     r.preview_chart_id = result['chart_id']

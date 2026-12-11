@@ -5,12 +5,12 @@
 </list></field></record>
 <record id="view_collection_form" model="ir.ui.view"><field name="name">gt.dairy.collection.form</field><field name="model">gt.dairy.collection</field><field name="arch" type="xml">
 <form><header>
-<button name="action_submit" type="object" string="Submit" class="oe_highlight" invisible="state != 'draft'" groups="group_operator"/>
-<button name="action_approve" type="object" string="Approve" class="oe_highlight" invisible="state != 'submitted'" groups="group_supervisor"/>
-<button name="action_reject" type="object" string="Reject" invisible="state != 'submitted'" groups="group_supervisor"/>
-<button name="action_return" type="object" string="Return for Review" invisible="state != 'submitted'" groups="group_supervisor"/>
-<button name="action_cancel" type="object" string="Cancel" invisible="state != 'draft'" groups="group_operator"/>
-<button name="action_correct" type="object" string="Create Correction" invisible="state != 'approved'" groups="group_manager"/>
+<button name="action_submit" type="object" string="Submit" class="oe_highlight" invisible="state != 'draft'" groups="gt_dairy_fat_snf_settlement.group_operator"/>
+<button name="action_approve" type="object" string="Approve" class="oe_highlight" invisible="state != 'submitted'" groups="gt_dairy_fat_snf_settlement.group_supervisor"/>
+<button name="action_reject" type="object" string="Reject" invisible="state != 'submitted'" groups="gt_dairy_fat_snf_settlement.group_supervisor"/>
+<button name="action_return" type="object" string="Return for Review" invisible="state != 'submitted'" groups="gt_dairy_fat_snf_settlement.group_supervisor"/>
+<button name="action_cancel" type="object" string="Cancel" invisible="state != 'draft'" groups="gt_dairy_fat_snf_settlement.group_operator"/>
+<button name="action_correct" type="object" string="Create Correction" invisible="state != 'approved'" groups="gt_dairy_fat_snf_settlement.group_manager"/>
 <field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved"/>
 </header><sheet><div class="oe_title"><h1><field name="name"/></h1></div>
 <group><group string="Farmer and Business Date"><field name="company_id" groups="base.group_multi_company" readonly="state != 'draft' or id"/><field name="center_id" domain="[('company_id', '=', company_id)]" readonly="state != 'draft'"/><field name="farmer_id" domain="[('company_id', '=', company_id), ('center_id', '=', center_id)]" readonly="state != 'draft'"/><field name="partner_id"/><field name="collection_date" readonly="state != 'draft'"/><field name="collection_datetime" readonly="state != 'draft'"/><field name="shift" readonly="state != 'draft'"/><field name="milk_type" readonly="state != 'draft'"/></group>
