@@ -69,6 +69,8 @@ class Chart(models.Model):
             raise AccessError(_('Use the authorized rate workflow actions.'))
         if any(c.state != 'draft' for c in self):
             raise UserError(_('Approved rate history is immutable. Create a new revision.'))
+        if 'company_id' in vals and any(c.company_id.id != vals['company_id'] for c in self):
+            raise ValidationError(_('Create a separate rate chart for another company.'))
         vals = normalize_configuration(vals)
         for key in ('fat_point_rate', 'snf_point_rate'):
             if key in vals:
@@ -85,7 +87,7 @@ class Chart(models.Model):
     @api.constrains('name', 'effective_from', 'effective_to', 'fat_minimum', 'fat_maximum', 'snf_minimum', 'snf_maximum', 'fat_point_rate', 'snf_point_rate', 'rate_precision', 'line_ids')
     def _validate_configuration(self):
         for c in self:
-            if not c.name.strip() or c.effective_from > c.effective_to:
+            if not (c.name or '').strip() or not c.effective_from or not c.effective_to or c.effective_from > c.effective_to:
                 raise ValidationError(_('A name and an ordered inclusive effective period are required.'))
             if not 0 <= c.rate_precision <= 6:
                 raise ValidationError(_('Unit-rate precision must be between 0 and 6.'))
