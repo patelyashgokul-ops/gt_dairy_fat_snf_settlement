@@ -20,7 +20,10 @@ class Center(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         self._require_role('supervisor', 'manager', 'administrator')
-        return super().create([self._clean(v) for v in vals_list])
+        clean = [self._clean(self.default_get(['name', 'code']) | dict(v)) for v in vals_list]
+        if any(not v.get('name') or not v.get('code') for v in clean):
+            raise ValidationError(_('A centre name and code are required.'))
+        return super().create(clean)
 
     @api.model
     def _clean(self, vals):
