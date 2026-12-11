@@ -78,3 +78,20 @@ class Company(models.Model):
                     ('company_id', '=', company.id), ('state', 'in', ['approved', 'retired'])]):
                     raise ValidationError(_('Company currency cannot change after dairy rate approval.'))
         return super().write(vals)
+
+
+def normalize_configuration(vals):
+    vals = dict(vals)
+    for key in ('fat_minimum', 'fat_maximum', 'snf_minimum', 'snf_maximum', 'fat_from', 'fat_to', 'snf_from', 'snf_to'):
+        if key in vals:
+            value = number(vals[key], key)
+            if not 0 <= value <= 100:
+                raise ValidationError(_('Percentage boundaries must be between 0 and 100.'))
+            vals[key] = float(number(value, key, '.01'))
+    for key in ('fat_point_rate', 'snf_point_rate', 'rate'):
+        if key in vals:
+            value = number(vals[key], key)
+            if value < 0:
+                raise ValidationError(_('Rates must be nonnegative.'))
+            vals[key] = float(number(value, key, '.000001'))
+    return vals

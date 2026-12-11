@@ -1,7 +1,7 @@
 # Copyright 2026 Golok Technology. License OPL-1.
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError, UserError, AccessError
-from .common import MILK, BASIS, METHOD, number
+from .common import MILK, BASIS, METHOD, number, normalize_configuration
 
 
 class Chart(models.Model):
@@ -41,7 +41,7 @@ class Chart(models.Model):
         self._require_role('manager', 'administrator')
         result = []
         for vals in vals_list:
-            vals = dict(vals)
+            vals = normalize_configuration(vals)
             if any(k in vals for k in ('approved_by', 'approved_at', 'previous_chart_id', 'revision_number', 'currency_id')) or vals.get('state', 'draft') != 'draft':
                 raise AccessError(_('Approval and revision metadata are controlled by workflow actions.'))
             company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
@@ -67,7 +67,7 @@ class Chart(models.Model):
             raise AccessError(_('Use the authorized rate workflow actions.'))
         if any(c.state != 'draft' for c in self):
             raise UserError(_('Approved rate history is immutable. Create a new revision.'))
-        return super().write(vals)
+        return super().write(normalize_configuration(vals))
 
     def unlink(self):
         self._require_role('manager', 'administrator')
@@ -190,13 +190,13 @@ class Line(models.Model):
         if any({'company_id', 'currency_id'} & v.keys() for v in vals_list):
             raise AccessError(_('Matrix company and currency follow the parent chart.'))
         self._editable(self.env['gt.dairy.rate.chart'].browse([v['chart_id'] for v in vals_list]))
-        return super().create(vals_list)
+        return super().create([normalize_configuration(v) for v in vals_list])
 
     def write(self, vals):
         if {'company_id', 'currency_id'} & vals.keys():
             raise AccessError(_('Matrix company and currency follow the parent chart.'))
         self._editable(self.chart_id | self.env['gt.dairy.rate.chart'].browse(vals.get('chart_id', [])))
-        return super().write(vals)
+        return super().write(normalize_configuration(vals))
 
     def unlink(self):
         self._editable(self.chart_id)
