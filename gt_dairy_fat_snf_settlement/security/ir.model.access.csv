@@ -1,0 +1,11 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_center_read,dairy center read,model_gt_dairy_center,group_operator,1,0,0,0
+access_center_supervisor,center supervisor,model_gt_dairy_center,group_supervisor,1,1,1,0
+access_farmer_read,dairy farmer read,model_gt_dairy_farmer,group_operator,1,0,0,0
+access_farmer_supervisor,farmer supervisor,model_gt_dairy_farmer,group_supervisor,1,1,1,0
+access_rate_chart_read,dairy rate_chart read,model_gt_dairy_rate_chart,group_operator,1,0,0,0
+access_rate_chart_manager,rate_chart manager,model_gt_dairy_rate_chart,group_manager,1,1,1,1
+access_rate_line_read,dairy rate_line read,model_gt_dairy_rate_line,group_operator,1,0,0,0
+access_rate_line_manager,rate_line manager,model_gt_dairy_rate_line,group_manager,1,1,1,1
+access_audit_read,dairy audit read,model_gt_dairy_audit,group_operator,1,0,0,0
+access_calculator_read,dairy calculator read,model_gt_dairy_calculator,group_operator,1,1,1,1

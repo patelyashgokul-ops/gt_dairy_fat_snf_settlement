@@ -1,0 +1,8 @@
+<odoo><record id="privilege_dairy" model="res.groups.privilege"><field name="name">Dairy Settlement</field></record>
+<record id="group_operator" model="res.groups"><field name="name">Dairy Collection Operator</field><field name="privilege_id" ref="privilege_dairy"/><field name="implied_ids" eval="[(4, ref('base.group_user'))]"/></record>
+<record id="group_supervisor" model="res.groups"><field name="name">Dairy Collection Supervisor</field><field name="privilege_id" ref="privilege_dairy"/><field name="implied_ids" eval="[(4, ref('group_operator'))]"/></record>
+<record id="group_settlement" model="res.groups"><field name="name">Dairy Settlement Officer</field><field name="privilege_id" ref="privilege_dairy"/><field name="implied_ids" eval="[(4, ref('group_operator'))]"/></record>
+<record id="group_manager" model="res.groups"><field name="name">Dairy Manager</field><field name="privilege_id" ref="privilege_dairy"/><field name="implied_ids" eval="[(4, ref('group_supervisor'))]"/></record>
+<record id="group_accountant" model="res.groups"><field name="name">Dairy Accountant</field><field name="privilege_id" ref="privilege_dairy"/><field name="implied_ids" eval="[(4, ref('group_operator'))]"/></record>
+<record id="group_administrator" model="res.groups"><field name="name">Dairy Administrator</field><field name="privilege_id" ref="privilege_dairy"/><field name="implied_ids" eval="[(4, ref('group_manager'))]"/></record>
+</odoo>

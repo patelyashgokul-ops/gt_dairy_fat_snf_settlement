@@ -1,0 +1,9 @@
+<odoo>
+<menuitem id="menu_dairy" name="Dairy Settlement" sequence="30" groups="group_operator"/>
+<menuitem id="menu_operations" name="Operations" parent="menu_dairy" sequence="10"/>
+<menuitem id="menu_farmers" name="Farmers" parent="menu_operations" action="action_farmer" sequence="10"/>
+<menuitem id="menu_calculator" name="Rate Calculator" parent="menu_operations" action="action_calculator" sequence="20"/>
+<menuitem id="menu_configuration" name="Configuration" parent="menu_dairy" sequence="20"/>
+<menuitem id="menu_centers" name="Collection Centres" parent="menu_configuration" action="action_center" sequence="10"/>
+<menuitem id="menu_rates" name="Rate Charts" parent="menu_configuration" action="action_rate_chart" sequence="20"/>
+</odoo>

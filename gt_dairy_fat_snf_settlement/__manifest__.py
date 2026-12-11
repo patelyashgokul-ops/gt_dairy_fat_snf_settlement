@@ -1,0 +1,9 @@
+{
+ 'name': 'Dairy FAT/SNF Settlement', 'version': '20.0.1.0.0',
+ 'author': 'Golok Technology', 'license': 'OPL-1', 'price': 249.0,
+ 'currency': 'USD', 'support': 'patelyash.gokul@gmail.com',
+ 'category': 'Operations', 'summary': 'Company-aware dairy masters and historical FAT/SNF pricing',
+ 'depends': ['base', 'mail'],
+ 'data': ['security/groups.xml', 'security/ir.model.access.csv', 'security/rules.xml', 'views/masters.xml', 'views/rates.xml', 'views/calculator.xml', 'views/menus.xml'],
+ 'application': True, 'installable': True,
+}
