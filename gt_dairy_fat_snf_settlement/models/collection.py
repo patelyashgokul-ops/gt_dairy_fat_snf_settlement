@@ -526,21 +526,25 @@ class Farmer(models.Model):
 
     def _collection_stats(self):
         CollectionModel = self.env['gt.dairy.collection']
-        groups = CollectionModel._read_group([('farmer_id', 'in', self.ids)], ['farmer_id', 'state'], ['__count', 'collection_date:max'])
-        values = {r.id: [0, 0, False] for r in self}
+        # Native form onchanges use NewId records. Query only persisted origins;
+        # entirely new farmers have no operational history yet.
+        origins = self._origin
+        groups = CollectionModel._read_group([('farmer_id', 'in', origins.ids)], ['farmer_id', 'state'], ['__count', 'collection_date:max'])
+        values = {r.id: [0, 0, False] for r in origins}
         for farmer, state, count, last in groups:
             values[farmer.id][0] += count
             if state == 'approved':
                 values[farmer.id][1] += count
                 values[farmer.id][2] = max(values[farmer.id][2] or last, last)
         # No per-row list queries: stats are computed for the whole farmer set.
-        candidates = CollectionModel.search([('farmer_id', 'in', self.ids), ('state', 'in', ['draft', 'submitted'])])
-        exception_counts = dict.fromkeys(self.ids, 0)
+        candidates = CollectionModel.search([('farmer_id', 'in', origins.ids), ('state', 'in', ['draft', 'submitted'])])
+        exception_counts = dict.fromkeys(origins.ids, 0)
         for c in candidates:
             if c.quality_status == 'exception': exception_counts[c.farmer_id.id] += 1
         for r in self:
-            r.collection_count, r.approved_collection_count, r.last_approved_collection_date = values[r.id]
-            r.quality_exception_count = exception_counts[r.id]
+            origin_id = r._origin.id
+            r.collection_count, r.approved_collection_count, r.last_approved_collection_date = values.get(origin_id, [0, 0, False])
+            r.quality_exception_count = exception_counts.get(origin_id, 0)
 
     def action_collections(self, scope='all'):
         self.ensure_one(); self.check_access('read')

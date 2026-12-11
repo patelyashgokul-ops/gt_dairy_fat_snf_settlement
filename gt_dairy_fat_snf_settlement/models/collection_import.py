@@ -107,6 +107,10 @@ class CollectionImport(models.Model):
     def _file_values(self, vals):
         vals = dict(vals)
         if 'source_file' in vals:
+            incoming = vals['source_file']
+            encoded = incoming.get('content') if isinstance(incoming, dict) else incoming
+            if isinstance(encoded, str) and len(encoded) > ((MAX_BYTES + 2) // 3) * 4:
+                raise ValidationError(_('Upload a nonempty CSV file of at most 2 MiB.'))
             try:
                 binary = self._fields['source_file'].convert_to_cache(vals['source_file'], self)
                 if not binary or binary.size > MAX_BYTES:
