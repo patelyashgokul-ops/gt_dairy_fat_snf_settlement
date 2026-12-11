@@ -67,6 +67,8 @@ class Pricing(models.AbstractModel):
         try:
             unit = raw.quantize(quantum, rounding=ROUND_HALF_UP)
             rounding = number(company.currency_id.rounding, 'Currency rounding')
+            if not company.currency_id or rounding <= 0:
+                raise ValidationError(_('The company requires a currency with positive rounding.'))
             gross = ((q * unit) / rounding).quantize(Decimal('1'), rounding=ROUND_HALF_UP) * rounding
         except DecimalException as exc:
             raise ValidationError(_('Numbers exceed supported calculation precision.')) from exc

@@ -15,19 +15,21 @@ class Chart(models.Model):
     company_id = fields.Many2one('res.company', required=True, default=lambda s: s.env.company, index=True)
     currency_id = fields.Many2one(related='company_id.currency_id', store=True)
     center_id = fields.Many2one('gt.dairy.center', required=True, check_company=True, ondelete='restrict')
-    milk_type = fields.Selection(MILK, required=True, default='cow')
-    quantity_basis = fields.Selection(BASIS, required=True, default='kg', help='No automatic kilogram/litre conversion.')
-    pricing_method = fields.Selection(METHOD, required=True, default='fat')
-    effective_from = fields.Date(required=True, help='Inclusive first business date.')
-    effective_to = fields.Date(required=True, help='Inclusive last business date.')
+    milk_type = fields.Selection(MILK, required=True, default='cow', tracking=True)
+    quantity_basis = fields.Selection(BASIS, required=True, default='kg', tracking=True, help='No automatic kilogram/litre conversion.')
+    pricing_method = fields.Selection(METHOD, required=True, default='fat', tracking=True)
+    effective_from = fields.Date(required=True, tracking=True, help='Inclusive first business date.')
+    effective_to = fields.Date(required=True, tracking=True, help='Inclusive last business date.')
     revision_number = fields.Integer(required=True, default=1, copy=False, readonly=True)
     previous_chart_id = fields.Many2one('gt.dairy.rate.chart', check_company=True, ondelete='restrict', copy=False, readonly=True)
-    fat_point_rate = fields.Float(digits=(16, 6), help='Company currency per FAT percentage point per milk unit.')
-    snf_point_rate = fields.Float(digits=(16, 6), help='Company currency per SNF percentage point per milk unit.')
-    fat_minimum = fields.Float(default=0, digits=(6, 2))
-    fat_maximum = fields.Float(default=15, digits=(6, 2))
-    snf_minimum = fields.Float(default=0, digits=(6, 2))
-    snf_maximum = fields.Float(default=20, digits=(6, 2))
+    fat_point_rate_set = fields.Boolean(readonly=True, copy=False)
+    snf_point_rate_set = fields.Boolean(readonly=True, copy=False)
+    fat_point_rate = fields.Float(digits=(16, 6), tracking=True, help='Company currency per FAT percentage point per milk unit.')
+    snf_point_rate = fields.Float(digits=(16, 6), tracking=True, help='Company currency per SNF percentage point per milk unit.')
+    fat_minimum = fields.Float(default=0, digits=(6, 2), tracking=True)
+    fat_maximum = fields.Float(default=15, digits=(6, 2), tracking=True)
+    snf_minimum = fields.Float(default=0, digits=(6, 2), tracking=True)
+    snf_maximum = fields.Float(default=20, digits=(6, 2), tracking=True)
     rate_precision = fields.Integer(default=4, required=True, help='Unit rate decimals (0–6), rounded half up.')
     state = fields.Selection([('draft', 'Draft'), ('approved', 'Approved'), ('retired', 'Retired')], default='draft', required=True, tracking=True, copy=False)
     approved_by = fields.Many2one('res.users', readonly=True, copy=False)
@@ -42,12 +44,12 @@ class Chart(models.Model):
         result = []
         for vals in vals_list:
             vals = normalize_configuration(vals)
-            if any(k in vals for k in ('approved_by', 'approved_at', 'previous_chart_id', 'revision_number', 'currency_id')) or vals.get('state', 'draft') != 'draft':
+            if any(k in vals for k in ('approved_by', 'approved_at', 'previous_chart_id', 'revision_number', 'currency_id', 'fat_point_rate_set', 'snf_point_rate_set')) or vals.get('state', 'draft') != 'draft':
                 raise AccessError(_('Approval and revision metadata are controlled by workflow actions.'))
             company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
             if company not in self.env.companies:
                 raise AccessError(_('Company is not authorized.'))
-            vals.update(company_id=company.id, state='draft', approved_by=False, approved_at=False, previous_chart_id=False, revision_number=1)
+            vals.update(fat_point_rate_set='fat_point_rate' in vals, snf_point_rate_set='snf_point_rate' in vals, company_id=company.id, state='draft', approved_by=False, approved_at=False, previous_chart_id=False, revision_number=1)
             vals['reference'] = self._next_code(company, 'chart')
             result.append(vals)
         return super().create(result)
@@ -63,11 +65,15 @@ class Chart(models.Model):
     def write(self, vals):
         self._require_role('manager', 'administrator')
         self._lock()
-        if {'state', 'approved_by', 'approved_at', 'reference', 'revision_number', 'previous_chart_id', 'currency_id'} & vals.keys():
+        if {'state', 'approved_by', 'approved_at', 'reference', 'revision_number', 'previous_chart_id', 'currency_id', 'fat_point_rate_set', 'snf_point_rate_set'} & vals.keys():
             raise AccessError(_('Use the authorized rate workflow actions.'))
         if any(c.state != 'draft' for c in self):
             raise UserError(_('Approved rate history is immutable. Create a new revision.'))
-        return super().write(normalize_configuration(vals))
+        vals = normalize_configuration(vals)
+        for key in ('fat_point_rate', 'snf_point_rate'):
+            if key in vals:
+                vals[key + '_set'] = True
+        return super().write(vals)
 
     def unlink(self):
         self._require_role('manager', 'administrator')
@@ -106,6 +112,10 @@ class Chart(models.Model):
             c._validate_configuration()
             if not (c.approval_notes or '').strip():
                 raise ValidationError(_('Enter an approval reason.'))
+            if c.pricing_method in ('fat', 'fat_snf') and not c.fat_point_rate_set:
+                raise ValidationError(_('Configure the FAT point rate explicitly; zero is permitted.'))
+            if c.pricing_method == 'fat_snf' and not c.snf_point_rate_set:
+                raise ValidationError(_('Configure the SNF point rate explicitly; zero is permitted.'))
             if c.pricing_method == 'matrix':
                 c._validate_coverage()
             c._check_locked_business_usage()
