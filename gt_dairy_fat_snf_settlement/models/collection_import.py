@@ -182,7 +182,7 @@ class CollectionImport(models.Model):
         farmers = {f.farmer_code: f for f in self.env['gt.dairy.farmer'].search([
             ('company_id', '=', self.company_id.id), ('farmer_code', 'in', list(codes))])}
         dates = set()
-        for _, raw, _ in rows:
+        for row_number, raw, parse_error in rows:
             try:
                 if date := fields.Date.to_date(raw.get('collection_date', '').strip()): dates.add(str(date))
             except (ValueError, TypeError): pass

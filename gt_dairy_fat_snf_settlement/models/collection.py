@@ -172,6 +172,9 @@ class Collection(models.Model):
             result.append(vals)
         # One bounded set of lookups for the complete request, followed by the
         # authoritative partial unique indexes. All writers hold the company lock.
+        # A preceding cancellation may still be dirty in this transaction. Flush
+        # lifecycle changes before inserting against the partial unique index.
+        self.flush_model()
         candidates = self._conflicting_records(result)
         for record in candidates:
             key = tuple(record[k].id if k.endswith('_id') else record[k] for k in IDENTITY)
