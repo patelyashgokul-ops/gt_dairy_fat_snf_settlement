@@ -1,3 +1,4 @@
+# Copyright 2026 Golok Technology. License OPL-1.
 {
  'name': 'Dairy FAT/SNF Settlement', 'version': '20.0.1.0.0',
  'author': 'Golok Technology', 'license': 'OPL-1', 'price': 249.0,
