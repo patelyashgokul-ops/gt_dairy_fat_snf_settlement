@@ -11,6 +11,10 @@ class Pricing(models.AbstractModel):
 
     @api.model
     def calculate(self, company_id, center_id, milk_type, business_date, quantity_basis, quantity, fat, snf=None):
+        return self._calculate(company_id, center_id, milk_type, business_date, quantity_basis, quantity, fat, snf)
+
+    @api.model
+    def _calculate(self, company_id, center_id, milk_type, business_date, quantity_basis, quantity, fat, snf=None, chart_cache=None):
         company = self.env['res.company'].browse(company_id)
         if company not in self.env.companies:
             raise AccessError(_('Company is not authorized.'))
@@ -32,7 +36,12 @@ class Pricing(models.AbstractModel):
         s = number(snf, 'SNF', '.01') if snf is not None and snf is not False else None
         if q <= 0 or not 0 <= f <= 100 or (s is not None and (not 0 <= s <= 100 or f+s > 100)):
             raise ValidationError(_('Quantity must be positive and quality readings physically valid.'))
-        charts = self.env['gt.dairy.rate.chart'].search([('company_id', '=', company.id), ('center_id', '=', center.id), ('milk_type', '=', milk_type), ('quantity_basis', '=', quantity_basis), ('state', 'in', ['approved', 'retired']), ('effective_from', '<=', date), ('effective_to', '>=', date)])
+        key = (company.id, center.id, milk_type, quantity_basis, date)
+        charts = chart_cache.get(key) if chart_cache is not None else None
+        if charts is None:
+            charts = self.env['gt.dairy.rate.chart'].search([('company_id', '=', company.id), ('center_id', '=', center.id), ('milk_type', '=', milk_type), ('quantity_basis', '=', quantity_basis), ('state', 'in', ['approved', 'retired']), ('effective_from', '<=', date), ('effective_to', '>=', date)])
+            if chart_cache is not None:
+                chart_cache[key] = charts
         if len(charts) != 1:
             raise ValidationError(_('Exactly one historically approved chart is required for this date, centre, milk type and quantity basis.'))
         c = charts

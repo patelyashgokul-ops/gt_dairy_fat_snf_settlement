@@ -37,14 +37,17 @@ class DairyMixin(models.AbstractModel):
         seq = seqs.search([('code', '=', code), ('company_id', '=', company.id)], limit=1)
         if not seq:
             seq = seqs.create({'name': 'Dairy ' + kind, 'code': code, 'company_id': company.id,
-                              'prefix': ('F' if kind == 'farmer' else 'RC') + str(company.id) + '/', 'padding': 6})
+                              'prefix': {'farmer': 'F', 'chart': 'RC', 'collection': 'MC', 'import': 'IMP'}.get(kind, kind.upper()) + str(company.id) + '/', 'padding': 6})
         return seq.with_company(company)._next()
 
 class Audit(models.Model):
     _name = 'gt.dairy.audit'
     _description = 'Protected Dairy Rate Audit'
     _order = 'id desc'
-    chart_id = fields.Many2one('gt.dairy.rate.chart', required=True, ondelete='restrict', check_company=True)
+    chart_id = fields.Many2one('gt.dairy.rate.chart', ondelete='restrict', check_company=True)
+    collection_id = fields.Many2one('gt.dairy.collection', ondelete='restrict', check_company=True, index=True)
+    import_id = fields.Many2one('gt.dairy.collection.import', ondelete='restrict', check_company=True, index=True)
+    evidence = fields.Json()
     company_id = fields.Many2one('res.company', required=True, index=True)
     user_id = fields.Many2one('res.users', required=True, ondelete='restrict')
     occurred_at = fields.Datetime(required=True)
@@ -68,6 +71,15 @@ class Audit(models.Model):
         return super(Audit, self.sudo()).create({'chart_id': chart.id, 'company_id': chart.company_id.id,
             'user_id': self.env.uid, 'occurred_at': fields.Datetime.now(),
             'previous_state': old, 'new_state': new, 'reason': reason})
+
+    @api.model
+    def _event(self, record, old, new, reason, evidence=None):
+        record.check_access('read')
+        return super(Audit, self.sudo()).create({
+            'collection_id' if record._name == 'gt.dairy.collection' else 'import_id': record.id,
+            'company_id': record.company_id.id, 'user_id': self.env.uid,
+            'occurred_at': fields.Datetime.now(), 'previous_state': old,
+            'new_state': new, 'reason': reason, 'evidence': evidence or {}})
 
 
 class Company(models.Model):
