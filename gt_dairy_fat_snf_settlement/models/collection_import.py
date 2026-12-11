@@ -9,7 +9,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools.binary import BinaryBytes
 from .collection import Collection, IDENTITY, PROTECTED
-from .common import number
+from .common import number, physical_quality
 
 REQUIRED = ('farmer_code', 'collection_date', 'shift', 'milk_type', 'quantity_basis', 'quantity', 'fat_percentage', 'snf_percentage')
 OPTIONAL = ('source_reference', 'notes')
@@ -145,6 +145,12 @@ class CollectionImport(models.Model):
             raise ValidationError(_('Malformed CSV or invalid UTF-8 encoding: %s', str(exc))) from None
 
     def _normalized(self, raw, farmers):
+        # Validate exact CSV decimals before float conversion can underflow or
+        # round a physically invalid negative/summed reading into valid values.
+        fat = number(raw['fat_percentage'].strip(), 'FAT') if raw['fat_percentage'].strip() else None
+        snf = number(raw['snf_percentage'].strip(), 'SNF') if raw['snf_percentage'].strip() else None
+        if fat is not None: physical_quality(fat, snf)
+        elif snf is not None: physical_quality(snf)
         code = raw['farmer_code'].strip().upper()
         farmer = farmers.get(code)
         if not farmer: raise ValidationError(_('Unknown farmer code: %s', code))
