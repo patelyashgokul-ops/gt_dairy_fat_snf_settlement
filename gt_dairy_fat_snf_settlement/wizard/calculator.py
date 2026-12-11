@@ -1,8 +1,8 @@
 # Copyright 2026 Golok Technology. License OPL-1.
 import json
 from odoo import _, api, fields, models
-from ..models.common import MILK, BASIS, METHOD
-from odoo.exceptions import AccessError
+from ..models.common import MILK, BASIS, METHOD, number, physical_quality
+from odoo.exceptions import AccessError, ValidationError
 
 class Calculator(models.TransientModel):
     _name = 'gt.dairy.calculator'
@@ -35,7 +35,9 @@ class Calculator(models.TransientModel):
         for vals in vals_list:
             if self._result_fields & vals.keys():
                 raise AccessError(_('Calculator results can only be set by the pricing service.'))
-            clean.append(dict(vals) | self._empty_result())
+            vals = self.default_get(['fat', 'snf', 'quantity', 'fat_provided', 'snf_provided']) | dict(vals)
+            self._validate_raw_inputs(vals)
+            clean.append(vals | self._empty_result())
         return super().create(clean)
 
     @api.model
@@ -46,7 +48,23 @@ class Calculator(models.TransientModel):
     def write(self, vals):
         if self._result_fields & vals.keys():
             raise AccessError(_('Calculator results can only be set by the pricing service.'))
+        if {'fat', 'snf', 'quantity', 'fat_provided', 'snf_provided'} & vals.keys():
+            for record in self:
+                inputs = {k: record[k] for k in ('fat', 'snf', 'quantity', 'fat_provided', 'snf_provided')}
+                self._validate_raw_inputs(inputs | vals)
         return super().write(dict(vals) | self._empty_result())
+
+    @api.model
+    def _validate_raw_inputs(self, vals):
+        for field in ('fat', 'snf'):
+            # An empty float widget is stored as zero; availability flags retain
+            # the distinction between an unmeasured reading and explicit zero.
+            value = 0 if vals.get(field) is False or vals.get(field) is None else vals[field]
+            physical_quality(value)
+        if vals.get('fat_provided') and vals.get('snf_provided'):
+            physical_quality(vals.get('fat') or 0, vals.get('snf') or 0)
+        if 'quantity' in vals and number(vals['quantity'], 'Quantity') <= 0:
+            raise ValidationError(_('Quantity must be positive.'))
 
     @api.onchange('company_id')
     def _onchange_company_id(self):

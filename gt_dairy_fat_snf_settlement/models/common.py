@@ -97,3 +97,12 @@ def normalize_configuration(vals):
                 raise ValidationError(_lt('Rates must be nonnegative.'))
             vals[key] = float(number(value, key, '.000001'))
     return vals
+
+
+def physical_quality(fat, snf=None):
+    """Validate raw readings before any storage or measurement rounding."""
+    f = number(fat, 'FAT')
+    s = number(snf, 'SNF') if snf is not None and snf is not False else None
+    if not 0 <= f <= 100 or (s is not None and (not 0 <= s <= 100 or f + s > 100)):
+        raise ValidationError(_lt('Quality readings must be within physical percentage limits.'))
+    return f, s

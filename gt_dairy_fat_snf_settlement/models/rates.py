@@ -161,7 +161,9 @@ class Chart(models.Model):
         for key in ('approved_by', 'approved_at', 'revision_number', 'previous_chart_id'):
             vals.pop(key, None)
         new = self.create(vals)
-        super(Chart, new).write({'previous_chart_id': self.id, 'revision_number': self.revision_number + 1})
+        super(Chart, new).write({'previous_chart_id': self.id, 'revision_number': self.revision_number + 1,
+            'fat_point_rate_set': self.fat_point_rate_set or 'fat_point_rate' in (default or {}),
+            'snf_point_rate_set': self.snf_point_rate_set or 'snf_point_rate' in (default or {})})
         return new
 
     def action_revision(self):
@@ -207,8 +209,18 @@ class Line(models.Model):
     def create(self, vals_list):
         if any({'company_id', 'currency_id'} & v.keys() for v in vals_list):
             raise AccessError(_('Matrix company and currency follow the parent chart.'))
-        self._editable(self.env['gt.dairy.rate.chart'].browse([v['chart_id'] for v in vals_list]))
-        return super().create([normalize_configuration(v) for v in vals_list])
+        clean = []
+        for vals in vals_list:
+            vals = self.default_get(['chart_id']) | dict(vals)
+            if not vals.get('chart_id'):
+                raise ValidationError(_('A parent rate chart is required.'))
+            if 'rate' not in vals:
+                if 'default_rate' not in self.env.context:
+                    raise ValidationError(_('Enter a matrix rate explicitly; zero is permitted.'))
+                vals['rate'] = self.env.context['default_rate']
+            clean.append(normalize_configuration(vals))
+        self._editable(self.env['gt.dairy.rate.chart'].browse([v['chart_id'] for v in clean]))
+        return super().create(clean)
 
     def write(self, vals):
         if {'company_id', 'currency_id'} & vals.keys():
