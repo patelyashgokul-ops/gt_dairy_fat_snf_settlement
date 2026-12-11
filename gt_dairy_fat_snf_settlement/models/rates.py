@@ -42,12 +42,12 @@ class Chart(models.Model):
         result = []
         for vals in vals_list:
             vals = dict(vals)
-            if any(k in vals for k in ('approved_by', 'approved_at', 'previous_chart_id', 'revision_number')) or vals.get('state', 'draft') != 'draft':
+            if any(k in vals for k in ('approved_by', 'approved_at', 'previous_chart_id', 'revision_number', 'currency_id')) or vals.get('state', 'draft') != 'draft':
                 raise AccessError(_('Approval and revision metadata are controlled by workflow actions.'))
             company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
             if company not in self.env.companies:
                 raise AccessError(_('Company is not authorized.'))
-            vals.update(state='draft', approved_by=False, approved_at=False, previous_chart_id=False, revision_number=1)
+            vals.update(company_id=company.id, state='draft', approved_by=False, approved_at=False, previous_chart_id=False, revision_number=1)
             vals['reference'] = self._next_code(company, 'chart')
             result.append(vals)
         return super().create(result)
@@ -63,7 +63,7 @@ class Chart(models.Model):
     def write(self, vals):
         self._require_role('manager', 'administrator')
         self._lock()
-        if {'state', 'approved_by', 'approved_at', 'reference', 'revision_number', 'previous_chart_id'} & vals.keys():
+        if {'state', 'approved_by', 'approved_at', 'reference', 'revision_number', 'previous_chart_id', 'currency_id'} & vals.keys():
             raise AccessError(_('Use the authorized rate workflow actions.'))
         if any(c.state != 'draft' for c in self):
             raise UserError(_('Approved rate history is immutable. Create a new revision.'))
@@ -118,10 +118,15 @@ class Chart(models.Model):
     def action_retire(self, reason=None):
         self._require_role('manager', 'administrator')
         self._lock()
+        if reason is None:
+            self.ensure_one()
+            if self.state != 'approved':
+                raise UserError(_('Only approved charts can be retired.'))
+            return {'type': 'ir.actions.act_window', 'res_model': 'gt.dairy.retirement', 'view_mode': 'form', 'target': 'new', 'context': {'default_chart_id': self.id, 'default_company_id': self.company_id.id}}
         for c in self:
             if c.state != 'approved':
                 raise UserError(_('Only approved charts can be retired.'))
-            why = reason if isinstance(reason, str) else c.approval_notes
+            why = reason if isinstance(reason, str) else None
             if not (why or '').strip():
                 raise ValidationError(_('A retirement reason is required.'))
             super(Chart, c).write({'state': 'retired'})
@@ -182,10 +187,14 @@ class Line(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        if any({'company_id', 'currency_id'} & v.keys() for v in vals_list):
+            raise AccessError(_('Matrix company and currency follow the parent chart.'))
         self._editable(self.env['gt.dairy.rate.chart'].browse([v['chart_id'] for v in vals_list]))
         return super().create(vals_list)
 
     def write(self, vals):
+        if {'company_id', 'currency_id'} & vals.keys():
+            raise AccessError(_('Matrix company and currency follow the parent chart.'))
         self._editable(self.chart_id | self.env['gt.dairy.rate.chart'].browse(vals.get('chart_id', [])))
         return super().write(vals)
 

@@ -76,6 +76,7 @@ class Farmer(models.Model):
                 from odoo.exceptions import AccessError
                 raise AccessError(_('Company is not authorized.'))
             code = (vals.get('farmer_code') or '/').strip().upper()
+            vals['company_id'] = company.id
             vals['farmer_code'] = self._next_code(company, 'farmer') if code in ('', '/') else code
             result.append(vals)
         return super().create(result)

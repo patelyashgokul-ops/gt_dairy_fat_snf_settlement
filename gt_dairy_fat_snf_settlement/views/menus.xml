@@ -6,4 +6,4 @@
 <menuitem id="menu_configuration" name="Configuration" parent="menu_dairy" sequence="20"/>
 <menuitem id="menu_centers" name="Collection Centres" parent="menu_configuration" action="action_center" sequence="10"/>
 <menuitem id="menu_rates" name="Rate Charts" parent="menu_configuration" action="action_rate_chart" sequence="20"/>
-</odoo>
+<menuitem id="menu_dairy_access" name="Dairy Access" parent="menu_configuration" action="action_dairy_access" groups="group_administrator" sequence="30"/></odoo>
