@@ -155,12 +155,14 @@ class Chart(models.Model):
     def _validate_coverage(self):
         self.ensure_one()
         self.line_ids._validate_rectangles()
-        xs = sorted({number(self.fat_minimum, 'FAT', '.01'), number(self.fat_maximum, 'FAT', '.01')} | {number(l.fat_from, 'FAT', '.01') for l in self.line_ids} | {number(l.fat_to, 'FAT', '.01') for l in self.line_ids})
-        ys = sorted({number(self.snf_minimum, 'SNF', '.01'), number(self.snf_maximum, 'SNF', '.01')} | {number(l.snf_from, 'SNF', '.01') for l in self.line_ids} | {number(l.snf_to, 'SNF', '.01') for l in self.line_ids})
-        for x in xs[:-1]:
-            for y in ys[:-1]:
-                if len(self.line_ids.filtered(lambda l: number(l.fat_from, 'FAT', '.01') <= x < number(l.fat_to, 'FAT', '.01') and number(l.snf_from, 'SNF', '.01') <= y < number(l.snf_to, 'SNF', '.01'))) != 1:
-                    raise ValidationError(_('Matrix must cover every cell of the declared domain exactly once.'))
+        # Non-overlapping rectangles contained in the domain cover it exactly
+        # iff their Decimal areas sum to the domain area. This avoids an N^3 grid.
+        area = sum((number(l.fat_to, 'FAT', '.01') - number(l.fat_from, 'FAT', '.01')) *
+                   (number(l.snf_to, 'SNF', '.01') - number(l.snf_from, 'SNF', '.01')) for l in self.line_ids)
+        domain = (number(self.fat_maximum, 'FAT', '.01') - number(self.fat_minimum, 'FAT', '.01')) * (number(self.snf_maximum, 'SNF', '.01') - number(self.snf_minimum, 'SNF', '.01'))
+        if area != domain:
+            raise ValidationError(_('Matrix must cover every cell of the declared domain exactly once.'))
+
 
 
 class Line(models.Model):

@@ -1,5 +1,5 @@
 # Copyright 2026 Golok Technology. License OPL-1.
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, DecimalException
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError, AccessError
 from .common import number, MILK, BASIS
@@ -64,9 +64,12 @@ class Pricing(models.AbstractModel):
         if raw < 0:
             raise ValidationError(_('Calculated rate cannot be negative.'))
         quantum = Decimal(1).scaleb(-c.rate_precision)
-        unit = raw.quantize(quantum, rounding=ROUND_HALF_UP)
-        rounding = number(company.currency_id.rounding, 'Currency rounding')
-        gross = ((q * unit) / rounding).quantize(Decimal('1'), rounding=ROUND_HALF_UP) * rounding
+        try:
+            unit = raw.quantize(quantum, rounding=ROUND_HALF_UP)
+            rounding = number(company.currency_id.rounding, 'Currency rounding')
+            gross = ((q * unit) / rounding).quantize(Decimal('1'), rounding=ROUND_HALF_UP) * rounding
+        except DecimalException:
+            raise ValidationError(_('Numbers exceed supported calculation precision.')) from None
         return {'chart_id': c.id, 'reference': c.reference, 'revision_number': c.revision_number,
                 'pricing_method': c.pricing_method, 'company_id': company.id, 'center_id': center.id,
                 'business_date': str(date), 'milk_type': milk_type, 'quantity': str(q), 'quantity_basis': quantity_basis,
