@@ -18,8 +18,13 @@ class Pricing(models.AbstractModel):
         company = self.env['res.company'].browse(company_id)
         if company not in self.env.companies:
             raise AccessError(_('Company is not authorized.'))
-        center = self.env['gt.dairy.center'].browse(center_id).exists()
-        center.check_access('read')
+        center_key = ('center', center_id)
+        center = chart_cache.get(center_key) if chart_cache is not None else None
+        if center is None:
+            center = self.env['gt.dairy.center'].browse(center_id).exists()
+            center.check_access('read')
+            if chart_cache is not None:
+                chart_cache[center_key] = center
         if not center or center.company_id != company:
             raise ValidationError(_('Select a collection centre in the requested company.'))
         if milk_type not in dict(MILK) or quantity_basis not in dict(BASIS):

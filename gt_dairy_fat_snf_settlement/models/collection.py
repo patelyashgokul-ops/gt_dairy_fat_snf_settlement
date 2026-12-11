@@ -309,11 +309,18 @@ class Collection(models.Model):
     def _search_quality(self, operator, value):
         # Quality depends on current historical configuration. Bound evaluation in
         # chunks; no sudo, so inaccessible collections never enter this result.
+        if operator not in ('=', '!=', 'in', 'not in'):
+            raise ValidationError(_('Unsupported quality search operator.'))
+        expected = set(value if operator in ('in', 'not in') else [value])
         ids, last = [], 0
-        while rows := self.search([('id', '>', last)], order='id', limit=500):
-            ids.extend(r.id for r in rows if (r.quality_status in value if operator in ('in', 'not in') else r.quality_status == value))
+        # Historical approved quality is immutable and can be selected in SQL.
+        # Only provisional/void entries require current configuration evaluation.
+        while rows := self.search([('state', 'in', ['draft', 'submitted', 'cancelled']), ('id', '>', last)], order='id', limit=500):
+            ids.extend(r.id for r in rows if r.quality_status in expected)
             last = rows[-1].id
-        return [('id', 'not in' if operator in ('!=', 'not in') else 'in', ids)]
+        states = (['approved', 'superseded'] if 'passed' in expected else []) + (['rejected'] if 'rejected' in expected else [])
+        domain = ['|', ('state', 'in', states), ('id', 'in', ids)]
+        return ['!'] + domain if operator in ('!=', 'not in') else domain
 
     @api.depends('pricing_snapshot', 'submitted_snapshot')
     def _snapshot_text(self):
@@ -473,6 +480,12 @@ class Center(models.Model):
         self.ensure_one()
         return datetime.now(pytz.timezone(self.timezone or 'UTC')).date()
 
+    def write(self, vals):
+        self.check_access('write')
+        self.env['gt.dairy.collection']._company_lock(self.company_id)
+        self.invalidate_recordset()
+        return super().write(vals)
+
     def _has_operational_use(self):
         return super()._has_operational_use() or bool(self.env['gt.dairy.collection'].sudo().search_count([('center_id', 'in', self.ids)]))
 
@@ -498,6 +511,12 @@ class Farmer(models.Model):
     collection_count = fields.Integer(compute='_collection_stats')
     quality_exception_count = fields.Integer(compute='_collection_stats')
     last_approved_collection_date = fields.Date(compute='_collection_stats')
+
+    def write(self, vals):
+        self.check_access('write')
+        self.env['gt.dairy.collection']._company_lock(self.company_id)
+        self.invalidate_recordset()
+        return super().write(vals)
 
     def _has_locked_usage(self):
         return bool(self.env['gt.dairy.collection'].sudo().search_count([('farmer_id', 'in', self.ids)]))
