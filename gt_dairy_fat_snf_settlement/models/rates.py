@@ -47,6 +47,7 @@ class Chart(models.Model):
             company = self.env['res.company'].browse(vals.get('company_id') or self.env.company.id)
             if company not in self.env.companies:
                 raise AccessError(_('Company is not authorized.'))
+            vals.update(state='draft', approved_by=False, approved_at=False, previous_chart_id=False, revision_number=1)
             vals['reference'] = self._next_code(company, 'chart')
             result.append(vals)
         return super().create(result)

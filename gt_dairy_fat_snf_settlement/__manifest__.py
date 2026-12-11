@@ -4,6 +4,7 @@
  'currency': 'USD', 'support': 'patelyash.gokul@gmail.com',
  'category': 'Operations', 'summary': 'Company-aware dairy masters and historical FAT/SNF pricing',
  'depends': ['base', 'mail'],
- 'data': ['security/groups.xml', 'security/ir.model.access.csv', 'security/rules.xml', 'views/masters.xml', 'views/rates.xml', 'views/calculator.xml', 'views/menus.xml'],
+ 'data': ['security/groups.xml', 'security/ir.access.csv', 'security/rules.xml', 'views/masters.xml', 'views/rates.xml', 'views/calculator.xml', 'views/menus.xml'],
  'application': True, 'installable': True,
 }
+

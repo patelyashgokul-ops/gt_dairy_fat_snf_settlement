@@ -66,3 +66,15 @@ class Audit(models.Model):
         return super(Audit, self.sudo()).create({'chart_id': chart.id, 'company_id': chart.company_id.id,
             'user_id': self.env.uid, 'occurred_at': fields.Datetime.now(),
             'previous_state': old, 'new_state': new, 'reason': reason})
+
+
+class Company(models.Model):
+    _inherit = 'res.company'
+
+    def write(self, vals):
+        if 'currency_id' in vals:
+            for company in self:
+                if company.currency_id.id != vals['currency_id'] and self.env['gt.dairy.rate.chart'].sudo().search_count([
+                    ('company_id', '=', company.id), ('state', 'in', ['approved', 'retired'])]):
+                    raise ValidationError(_('Company currency cannot change after dairy rate approval.'))
+        return super().write(vals)

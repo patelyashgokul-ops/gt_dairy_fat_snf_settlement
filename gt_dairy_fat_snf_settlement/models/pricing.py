@@ -27,6 +27,10 @@ class Pricing(models.AbstractModel):
         if not date:
             raise ValidationError(_('A valid collection business date is required.'))
         q = number(quantity, 'Quantity')
+        raw_f = number(fat, 'FAT')
+        raw_s = number(snf, 'SNF') if snf is not None and snf is not False else None
+        if not 0 <= raw_f <= 100 or (raw_s is not None and (not 0 <= raw_s <= 100 or raw_f + raw_s > 100)):
+            raise ValidationError(_('Quality readings must be within physical percentage limits.'))
         f = number(fat, 'FAT', '.01')
         s = number(snf, 'SNF', '.01') if snf is not None and snf is not False else None
         if q <= 0 or not 0 <= f <= 100 or (s is not None and (not 0 <= s <= 100 or f+s > 100)):

@@ -1,9 +1,7 @@
 # Copyright 2026 Golok Technology. License OPL-1.
 import json
 from odoo import _, api, fields, models
-from . import __name__ as _unused
 from ..models.common import MILK, BASIS, METHOD
-from odoo.exceptions import AccessError
 
 class Calculator(models.TransientModel):
     _name = 'gt.dairy.calculator'
