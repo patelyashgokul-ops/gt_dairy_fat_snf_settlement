@@ -127,7 +127,7 @@ class Collection(models.Model):
         # Ignore forged context defaults for every protected field.
         safe = self.with_context({k: v for k, v in self.env.context.items() if not k.startswith('default_') or k[8:] not in PROTECTED})
         for supplied in vals_list:
-            if PROTECTED & supplied.keys():
+            if set(supplied) - INPUTS:
                 raise AccessError(_('Collection lifecycle and pricing fields are server controlled.'))
             vals = safe.default_get(list(INPUTS)) | dict(supplied)
             vals = self._raw(vals)
@@ -436,10 +436,14 @@ class Farmer(models.Model):
             if state == 'approved':
                 values[farmer.id][1] += count
                 values[farmer.id][2] = max(values[farmer.id][2] or last, last)
-        exceptions = CollectionModel.search([('farmer_id', 'in', self.ids), ('quality_status', '=', 'exception')])
+        # No per-row list queries: stats are computed for the whole farmer set.
+        candidates = CollectionModel.search([('farmer_id', 'in', self.ids), ('state', 'in', ['draft', 'submitted'])])
+        exception_counts = dict.fromkeys(self.ids, 0)
+        for c in candidates:
+            if c.quality_status == 'exception': exception_counts[c.farmer_id.id] += 1
         for r in self:
             r.collection_count, r.approved_collection_count, r.last_approved_collection_date = values[r.id]
-            r.quality_exception_count = len(exceptions.filtered(lambda c: c.farmer_id == r))
+            r.quality_exception_count = exception_counts[r.id]
 
     def action_collections(self, scope='all'):
         self.ensure_one(); self.check_access('read')

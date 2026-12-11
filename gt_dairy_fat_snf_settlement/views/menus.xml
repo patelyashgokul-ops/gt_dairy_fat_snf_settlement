@@ -1,6 +1,11 @@
 <odoo>
 <menuitem id="menu_dairy" name="Dairy Settlement" sequence="30" groups="group_operator"/>
 <menuitem id="menu_operations" name="Operations" parent="menu_dairy" sequence="10"/>
+<menuitem id="menu_collections" name="Milk Collections" parent="menu_operations" action="action_collection" sequence="1"/>
+<menuitem id="menu_morning_collections" name="Morning Collections" parent="menu_operations" action="action_morning_collection" sequence="2"/>
+<menuitem id="menu_evening_collections" name="Evening Collections" parent="menu_operations" action="action_evening_collection" sequence="3"/>
+<menuitem id="menu_quality_collections" name="Quality Exceptions" parent="menu_operations" action="action_quality_collection" sequence="4"/>
+<menuitem id="menu_collection_imports" name="Collection Imports" parent="menu_operations" action="action_collection_import" sequence="5"/>
 <menuitem id="menu_farmers" name="Farmers" parent="menu_operations" action="action_farmer" sequence="10"/>
 <menuitem id="menu_calculator" name="Rate Calculator" parent="menu_operations" action="action_calculator" sequence="20"/>
 <menuitem id="menu_configuration" name="Configuration" parent="menu_dairy" sequence="20"/>
