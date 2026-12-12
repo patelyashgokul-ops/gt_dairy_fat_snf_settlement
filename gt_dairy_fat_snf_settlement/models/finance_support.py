@@ -75,6 +75,8 @@ class Reason(models.TransientModel):
         record = self.env[self.record_model].browse(self.record_id)
         if self.record_model == SOURCE and self.operation != 'cancel':
             raise ValidationError(_('Invalid decision.'))
+        if not self.reason.strip():
+            raise ValidationError(_('Enter a reason for this decision.'))
         getattr(record, 'action_' + self.operation)(self.reason)
         return {'type': 'ir.actions.act_window_close'}
 

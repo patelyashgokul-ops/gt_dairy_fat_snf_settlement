@@ -160,9 +160,11 @@ class Finance(models.AbstractModel):
             if not farmer or farmer.company_id != company:
                 raise ValidationError(_('Select a farmer in this company.'))
             vals = self._prepare(vals, company)
-            vals.update(company_id=company.id, farmer_id=farmer.id, partner_id=farmer.partner_id.id,
+            vals.update(state='draft', company_id=company.id, farmer_id=farmer.id, partner_id=farmer.partner_id.id,
                         center_id=farmer.center_id.id, currency_id=company.currency_id.id,
                         name=self._next_code(company, LINK[self._name][:-3]))
+            if self._name != SOURCE:
+                vals['requested_by'] = self.env.uid
             if original:
                 vals['correction_of_id'] = original.id
             prepared.append(vals)
@@ -199,17 +201,22 @@ class Finance(models.AbstractModel):
         safe = clean(self.sudo())
         todo = self.env.ref('mail.mail_activity_data_todo')
         tasks = safe.activity_ids.filtered(lambda a: a.automated and a.activity_type_id == todo)
-        if title and tasks.filtered(lambda a: a.summary == title):
-            return
-        tasks.unlink()
         if title:
             users = self.env.ref(PREFIX + role).sudo().all_user_ids
             for user in users.sorted('id'):
                 if user.active and not user.share and self.company_id in user.company_ids:
                     if self._name != SOURCE and user in (self.requested_by, self.submitted_by):
                         continue
+                    if role == 'accountant':
+                        item = safe.source_move_line_id.with_user(user).with_context(allowed_company_ids=self.company_id.ids)
+                        if not item.has_access('read'):
+                            continue
+                    if len(tasks) == 1 and tasks.user_id == user and tasks.summary == title:
+                        return
+                    tasks.unlink()
                     safe.activity_schedule('mail.mail_activity_data_todo', summary=title, user_id=user.id)
-                    break
+                    return
+        tasks.unlink()
 
     def _transition(self, state, reason, **values):
         old = self.state

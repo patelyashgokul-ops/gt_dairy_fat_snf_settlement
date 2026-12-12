@@ -47,6 +47,7 @@ class Source(models.Model):
     def _eligible(self, line):
         return (line.move_id.state == 'posted' and line.company_id == self.company_id
                 and line.partner_id == self.partner_id and line.currency_id == self.currency_id
+                and line.move_id.currency_id == self.currency_id
                 and self.company_id.currency_id == self.currency_id and line.account_id.reconcile
                 and line.account_id.account_type == 'asset_receivable' and line.debit > 0
                 and not line.move_id.reversal_move_ids.filtered(lambda m: m.state == 'posted')
@@ -70,6 +71,7 @@ class Source(models.Model):
                  'source_move_line_id.move_id.reversal_move_ids.state', 'source_move_line_id.partner_id',
                  'source_move_line_id.account_id.reconcile', 'source_move_line_id.account_id.account_type',
                  'source_move_line_id.debit', 'source_move_line_id.currency_id', 'source_move_line_id.date',
+                 'source_move_line_id.move_id.currency_id', 'source_move_line_id.move_id.reversed_entry_id',
                  'commitment_ids.state', 'commitment_ids.amount')
     def _balances(self):
         self.check_access('read')
@@ -77,10 +79,10 @@ class Source(models.Model):
             [('recovery_source_id', 'in', self.ids), ('state', '=', 'approved')],
             ['recovery_source_id'], ['amount:sum'])}
         # Only verified, company-rule checked sources expose scalar balances.
-        lines = self.filtered('verified_at').sudo().mapped('source_move_line_id')
+        line_ids = self.filtered('verified_at').sudo().mapped('source_move_line_id').ids
         for r in self:
             committed = r.currency_id.round(totals.get(r.id, 0))
-            line = r.sudo().source_move_line_id.with_prefetch(lines.ids) if r.verified_at else False
+            line = r.sudo().source_move_line_id.with_prefetch(line_ids) if r.verified_at else False
             valid = bool(line and r._eligible(line))
             current = line.amount_residual if line and line.company_id == r.company_id and line.partner_id == r.partner_id and line.currency_id == r.currency_id else 0
             eligible = current if valid and r.state == 'verified' and 0 <= current <= r.original_receivable_amount else 0
