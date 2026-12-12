@@ -187,18 +187,28 @@ class Adjustment(models.Model):
         return False  # Phase 4 must query active and applied allocations here.
 
     def action_replace(self):
+        return self._replace()
+
+    def _replace(self, amount=None, reason=None):
         self._require_role('manager')
         self._lock()
         if self.state != 'cancelled' or not self.approved_at or self.replacement_ids or self._allocated():
             raise ValidationError(_('Replace only a cancelled, previously approved, unused adjustment once.'))
+        if amount is None and self.recovery_source_id and self.amount > self.available_for_new_recovery:
+            if not self.available_for_new_recovery:
+                raise ValidationError(_('No recovery capacity remains. Review the source before replacing this deduction.'))
+            dialog = self._dialog('replace')
+            dialog['context']['default_original_id'] = self.id
+            return dialog
         vals = {k: self[k].id if self._fields[k].type == 'many2one' else self[k]
                 for k in self._inputs - {self._documents}}
         today = self.center_id._business_today()
-        vals.update(farmer_id=self.farmer_id.id, company_id=self.company_id.id,
+        vals.update(amount=self.amount if amount is None else amount,
+                    farmer_id=self.farmer_id.id, company_id=self.company_id.id,
                     adjustment_date=today, eligible_from_date=max(today, self.eligible_from_date),
                     external_reference='REPLACEMENT/' + self.name)
         draft = self._create_records([vals], original=self)
-        self.env['gt.dairy.audit']._financial(draft, 'new', 'Replacement for ' + self.name)
+        self.env['gt.dairy.audit']._financial(draft, 'new', 'Replacement for ' + self.name + (' — ' + reason if reason else ''))
         self.env['gt.dairy.audit']._financial(self, self.state, 'Replacement ' + draft.name)
         return dict(type='ir.actions.act_window', res_model=ADJ, res_id=draft.id, views=[(False, 'form')])
 

@@ -2,7 +2,24 @@
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, ValidationError
 from .common import Audit
-from .finance import ADJ, ADV, SOURCE, LINK, FIN, DOC, clean
+from .finance import ADJ, ADV, SOURCE, LINK, FIN, DOC, clean, guard
+
+
+class FinanceCompany(models.Model):
+    _inherit = 'res.company'
+
+    def write(self, vals):
+        if 'currency_id' in vals:
+            self.check_access('write')
+            for company in self.sorted('id'):
+                if company.currency_id.id == vals['currency_id']:
+                    continue
+                guard(self.env, company)
+                # Bonuses may predate the first milk chart and journal entry.
+                if any(self.env[model].sudo().search_count([('company_id', '=', company.id)], limit=1)
+                       for model in LINK):
+                    raise ValidationError(_('Company currency cannot change while dairy financial records exist.'))
+        return super().write(vals)
 
 
 class Document(models.Model):
@@ -66,7 +83,11 @@ class Reason(models.TransientModel):
     _description = 'Financial decision'
     record_model = fields.Selection([(k, k) for k in LINK], required=True)
     record_id = fields.Integer(required=True)
-    operation = fields.Selection([(k, k.title()) for k in ('reject', 'return', 'cancel')], required=True)
+    operation = fields.Selection([(k, k.title()) for k in ('reject', 'return', 'cancel', 'replace')], required=True)
+    original_id = fields.Many2one(ADJ, readonly=True, ondelete='cascade')
+    currency_id = fields.Many2one(related='original_id.currency_id', compute_sudo=False)
+    capacity = fields.Monetary(related='original_id.available_for_new_recovery', compute_sudo=False)
+    replacement_amount = fields.Monetary()
     reason = fields.Text(required=True)
 
     def action_confirm(self):
@@ -77,6 +98,10 @@ class Reason(models.TransientModel):
             raise ValidationError(_('Invalid decision.'))
         if not self.reason.strip():
             raise ValidationError(_('Enter a reason for this decision.'))
+        if self.operation == 'replace':
+            if self.record_model != ADJ or self.original_id != record:
+                raise ValidationError(_('Select the original adjustment.'))
+            return record._replace(self.replacement_amount, self.reason)
         getattr(record, 'action_' + self.operation)(self.reason)
         return {'type': 'ir.actions.act_window_close'}
 
@@ -102,7 +127,8 @@ class Preview(models.TransientModel):
     def _center(self):
         self.center_id = self.farmer_id.center_id
 
-    @api.depends('company_id', 'farmer_id', 'center_id', 'date_from', 'date_to')
+    @api.depends('company_id', 'farmer_id', 'center_id', 'date_from', 'date_to',
+                 'farmer_id.finance_adjustment_ids.state', 'farmer_id.finance_source_ids.review_required')
     def _estimate(self):
         for r in self:
             r.gross = r.bonuses = r.earnings = r.deductions = r.net = r.shortfall = 0
@@ -142,6 +168,7 @@ class Farmer(models.Model):
             [('farmer_id', 'in', self.ids)], limit=1) for m in LINK)
 
     @api.depends('finance_source_ids.available_for_new_recovery', 'finance_source_ids.review_required',
+                 'finance_source_ids.eligible_residual',
                  'finance_adjustment_ids.state', 'finance_advance_ids.state')
     def _finance(self):
         domain = [('farmer_id', 'in', self.ids)]

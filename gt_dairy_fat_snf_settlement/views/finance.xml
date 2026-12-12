@@ -484,6 +484,10 @@
           <field name="operation" readonly="1" force_save="1"/>
           <field name="record_id" readonly="1" force_save="1"/>
           <field name="record_model" readonly="1" force_save="1"/>
+          <field name="original_id" invisible="operation != 'replace'" force_save="1"/>
+          <field name="currency_id" invisible="1"/>
+          <field name="capacity" string="Available recovery" invisible="operation != 'replace'"/>
+          <field name="replacement_amount" invisible="operation != 'replace'" required="operation == 'replace'"/>
           <field name="reason"/>
         </group>
         <footer>
