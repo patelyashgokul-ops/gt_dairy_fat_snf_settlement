@@ -1,1 +1,670 @@
-<odoo/>
+<odoo>
+  <record id="view_gt_dairy_settlement_generate_form" model="ir.ui.view">
+    <field name="name">gt.dairy.settlement.generate.form</field>
+    <field name="model">gt.dairy.settlement.generate</field>
+    <field name="arch" type="xml">
+      <form>
+        <field name="currency_id" invisible="True"/>
+        <group>
+          <group>
+            <field name="company_id"/>
+            <field name="center_id" domain="[('company_id','=',company_id)]"/>
+            <field name="farmer_ids" widget="many2many_tags" domain="[('center_id','=',center_id),('company_id','=',company_id)]"/>
+            <field name="period_type"/>
+            <field name="date_from"/>
+            <field name="date_to"/>
+          </group>
+          <group>
+            <field name="batch_type"/>
+            <field name="original_batch_id" invisible="batch_type != 'supplemental'" required="batch_type == 'supplemental'" domain="[('center_id','=',center_id),('company_id','=',company_id),('date_from','=',date_from),('date_to','=',date_to)]"/>
+            <field name="supplemental_reason" invisible="batch_type != 'supplemental'" required="batch_type == 'supplemental'"/>
+            <field name="original_id" readonly="1" force_save="1" invisible="not original_id"/>
+            <field name="replacement_reason" invisible="not original_id" required="original_id"/>
+            <field name="notes"/>
+          </group>
+        </group>
+        <separator string="Preview · no reservations"/>
+        <group>
+          <group>
+            <field name="farmer_count"/>
+            <field name="collection_count"/>
+            <field name="excluded_collections"/>
+            <field name="excluded_adjustments"/>
+          </group>
+          <group>
+            <field name="quantity_kg"/>
+            <field name="quantity_litre"/>
+            <field name="gross_milk_amount"/>
+            <field name="bonus_amount"/>
+            <field name="deduction_amount"/>
+            <field name="net_payable"/>
+          </group>
+        </group>
+        <field name="exceptions" invisible="not exceptions" class="text-danger"/>
+        <footer>
+          <button type="object" name="action_generate" string="Generate Settlement" groups="gt_dairy_fat_snf_settlement.group_settlement" class="btn-primary"/>
+          <button special="cancel" string="Close"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+  <record id="view_gt_dairy_settlement_decision_form" model="ir.ui.view">
+    <field name="name">gt.dairy.settlement.decision.form</field>
+    <field name="model">gt.dairy.settlement.decision</field>
+    <field name="arch" type="xml">
+      <form>
+        <group>
+          <field name="company_id" invisible="True"/>
+          <field name="operation" readonly="1" force_save="1" invisible="not operation"/>
+          <field name="batch_id" readonly="1" force_save="1" invisible="not batch_id"/>
+          <field name="settlement_id" readonly="1" force_save="1" invisible="not settlement_id"/>
+          <field name="line_id" readonly="1" force_save="1" invisible="not line_id"/>
+          <field name="reason" invisible="operation in ('bill','recover','reverse')" required="operation not in ('bill','recover','reverse')"/>
+          <field name="accounting_date" invisible="operation not in ('bill','recover','reverse')" required="operation in ('bill','recover','reverse')"/>
+          <field name="authorized_by" invisible="operation != 'reverse'"/>
+          <field name="authorization_reason" invisible="operation != 'reverse'"/>
+          <field name="reviewed" invisible="operation != 'reverse'"/>
+        </group>
+        <footer>
+          <button name="action_confirm" type="object" class="btn-primary" string="Confirm"/>
+          <button special="cancel" string="Close"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+  <record id="view_gt_dairy_settlement_config_list" model="ir.ui.view">
+    <field name="name">gt.dairy.settlement.config.list</field>
+    <field name="model">gt.dairy.settlement.config</field>
+    <field name="arch" type="xml">
+      <list>
+        <field name="company_id"/>
+        <field name="purchase_journal_id"/>
+        <field name="recovery_journal_id"/>
+        <field name="ready"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_gt_dairy_settlement_config_form" model="ir.ui.view">
+    <field name="name">gt.dairy.settlement.config.form</field>
+    <field name="model">gt.dairy.settlement.config</field>
+    <field name="arch" type="xml">
+      <form>
+        <sheet>
+          <group>
+            <group>
+              <field name="company_id"/>
+              <field name="milk_account_id" domain="[('company_ids','in',[company_id]),('account_type','in',['expense','expense_direct_cost'])]"/>
+              <field name="bonus_account_id" domain="[('company_ids','in',[company_id]),('account_type','in',['expense','expense_direct_cost'])]"/>
+              <field name="purchase_journal_id" domain="[('company_id','=',company_id),('type','=','purchase')]"/>
+              <field name="recovery_journal_id" domain="[('company_id','=',company_id),('type','=','general')]"/>
+            </group>
+            <group>
+              <field name="responsible_id" domain="[('company_ids','in',[company_id]),('share','=',False)]"/>
+              <field name="approver_id" domain="[('company_ids','in',[company_id]),('share','=',False)]"/>
+              <field name="sequence_id"/>
+              <field name="tax_free_confirmed"/>
+              <field name="ready"/>
+            </group>
+          </group>
+          <field name="checklist"/>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="view_gt_dairy_recovery_list" model="ir.ui.view">
+    <field name="name">gt.dairy.recovery.list</field>
+    <field name="model">gt.dairy.recovery</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="currency_id" column_invisible="True"/>
+        <field name="name"/>
+        <field name="company_id"/>
+        <field name="farmer_id"/>
+        <field name="settlement_id"/>
+        <field name="recovery_source_id"/>
+        <field name="committed_amount"/>
+        <field name="actual_recovered_amount"/>
+        <field name="state"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_gt_dairy_recovery_form" model="ir.ui.view">
+    <field name="name">gt.dairy.recovery.form</field>
+    <field name="model">gt.dairy.recovery</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <sheet>
+          <field name="currency_id" invisible="True"/>
+          <group>
+            <group>
+              <field name="name"/>
+              <field name="company_id"/>
+              <field name="settlement_id"/>
+              <field name="settlement_adjustment_line_id"/>
+              <field name="farmer_id"/>
+              <field name="partner_id"/>
+              <field name="recovery_source_id"/>
+              <field name="advance_id"/>
+            </group>
+            <group>
+              <field name="committed_amount"/>
+              <field name="actual_recovered_amount"/>
+              <field name="state"/>
+              <field name="reserved_at"/>
+              <field name="committed_at"/>
+              <field name="applied_at"/>
+              <field name="released_at"/>
+              <field name="exception_reason"/>
+            </group>
+          </group>
+          <group>
+            <field name="source_move_line_id"/>
+            <field name="recovery_move_id"/>
+            <field name="recovery_move_line_id"/>
+            <field name="recovery_payable_id"/>
+            <field name="bill_payable_id"/>
+            <field name="reversal_move_id"/>
+          </group>
+          <field name="reconciliation_reference_ids" widget="many2many_tags"/>
+          <field name="evidence"/>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="view_gt_dairy_settlement_batch_list" model="ir.ui.view">
+    <field name="name">gt.dairy.settlement.batch.list</field>
+    <field name="model">gt.dairy.settlement.batch</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="currency_id" column_invisible="True"/>
+        <field name="name"/>
+        <field name="company_id"/>
+        <field name="center_id"/>
+        <field name="date_from"/>
+        <field name="date_to"/>
+        <field name="batch_type"/>
+        <field name="farmer_count"/>
+        <field name="collection_count"/>
+        <field name="total_net_payable"/>
+        <field name="exception_count"/>
+        <field name="state"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_gt_dairy_settlement_batch_form" model="ir.ui.view">
+    <field name="name">gt.dairy.settlement.batch.form</field>
+    <field name="model">gt.dairy.settlement.batch</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <header>
+          <button type="object" name="action_submit" string="Submit" groups="gt_dairy_fat_snf_settlement.group_settlement" invisible="state not in ('draft','review')"/>
+          <button type="object" name="action_approve" string="Approve" groups="gt_dairy_fat_snf_settlement.group_manager" invisible="state != 'review'"/>
+          <button type="object" name="action_cancel" string="Cancel" groups="gt_dairy_fat_snf_settlement.group_manager" invisible="state not in ('draft','review','approved')"/>
+          <field name="state" widget="statusbar"/>
+        </header>
+        <sheet>
+          <field name="currency_id" invisible="True"/>
+          <h1>
+            <field name="name"/>
+          </h1>
+          <group>
+            <group>
+              <field name="company_id"/>
+              <field name="center_id"/>
+              <field name="date_from"/>
+              <field name="date_to"/>
+              <field name="period_type"/>
+              <field name="batch_type"/>
+              <field name="original_batch_id"/>
+              <field name="supplemental_reason"/>
+            </group>
+            <group>
+              <field name="farmer_count"/>
+              <field name="collection_count"/>
+              <field name="quantity_kg"/>
+              <field name="quantity_litre"/>
+              <field name="total_milk_amount"/>
+              <field name="total_bonus_amount"/>
+              <field name="total_deduction_amount"/>
+              <field name="total_net_payable"/>
+              <field name="exception_count"/>
+            </group>
+          </group>
+          <notebook>
+            <page string="Farmer Settlements">
+              <field name="settlement_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="name"/>
+                  <field name="farmer_id"/>
+                  <field name="collection_count"/>
+                  <field name="gross_milk_amount"/>
+                  <field name="bonus_amount"/>
+                  <field name="deduction_amount"/>
+                  <field name="net_payable"/>
+                  <field name="state"/>
+                </list>
+              </field>
+            </page>
+            <page string="Financial Review">
+              <group>
+                <field name="approved_settlement_count"/>
+                <field name="generated_by"/>
+                <field name="generated_at"/>
+                <field name="submitted_by"/>
+                <field name="submitted_at"/>
+                <field name="approved_by"/>
+                <field name="approved_at"/>
+                <field name="cancellation_reason"/>
+                <field name="notes"/>
+              </group>
+            </page>
+            <page string="Accounting Progress">
+              <group>
+                <field name="accounting_document_count"/>
+                <field name="fully_settled_count"/>
+              </group>
+              <field name="settlement_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="farmer_id"/>
+                  <field name="accounting_status"/>
+                  <field name="payment_status"/>
+                  <field name="actual_recovered_amount"/>
+                  <field name="accounting_residual"/>
+                </list>
+              </field>
+            </page>
+            <page string="Exceptions">
+              <field name="settlement_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="farmer_id"/>
+                  <field name="shortfall"/>
+                  <field name="exception_reason"/>
+                </list>
+              </field>
+            </page>
+            <page string="Audit History">
+              <field name="audit_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="occurred_at"/>
+                  <field name="user_id"/>
+                  <field name="previous_state"/>
+                  <field name="new_state"/>
+                  <field name="reason"/>
+                </list>
+              </field>
+            </page>
+          </notebook>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="view_gt_dairy_settlement_list" model="ir.ui.view">
+    <field name="name">gt.dairy.settlement.list</field>
+    <field name="model">gt.dairy.settlement</field>
+    <field name="arch" type="xml">
+      <list decoration-danger="exception_status" create="0" edit="0" delete="0">
+        <field name="currency_id" column_invisible="True"/>
+        <field name="name"/>
+        <field name="company_id"/>
+        <field name="center_id"/>
+        <field name="farmer_id"/>
+        <field name="date_from"/>
+        <field name="date_to"/>
+        <field name="gross_milk_amount"/>
+        <field name="bonus_amount"/>
+        <field name="deduction_amount"/>
+        <field name="net_payable"/>
+        <field name="actual_recovered_amount"/>
+        <field name="accounting_residual"/>
+        <field name="state"/>
+        <field name="accounting_status"/>
+        <field name="payment_status"/>
+        <field name="exception_status"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_gt_dairy_settlement_form" model="ir.ui.view">
+    <field name="name">gt.dairy.settlement.form</field>
+    <field name="model">gt.dairy.settlement</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <header>
+          <button type="object" name="action_submit" string="Submit" groups="gt_dairy_fat_snf_settlement.group_settlement" invisible="state != 'draft'"/>
+          <button type="object" name="action_approve" string="Approve" groups="gt_dairy_fat_snf_settlement.group_manager" invisible="state != 'submitted'"/>
+          <button type="object" name="action_return" string="Return for Review" groups="gt_dairy_fat_snf_settlement.group_manager" invisible="state != 'submitted'"/>
+          <button type="object" name="action_bill" string="Create Vendor Bill" groups="gt_dairy_fat_snf_settlement.group_accountant" invisible="state != 'approved' or accounting_status != 'none'"/>
+          <button type="object" name="action_discard" string="Discard Draft Bill" groups="gt_dairy_fat_snf_settlement.group_accountant" invisible="state != 'approved' or not vendor_bill_id or accounting_status not in ('draft','exception')"/>
+          <button type="object" name="action_recover" string="Execute Recovery Offset" groups="gt_dairy_fat_snf_settlement.group_accountant" invisible="accounting_status != 'pending'"/>
+          <button type="object" name="action_cancel" string="Cancel" groups="gt_dairy_fat_snf_settlement.group_manager" invisible="state in ('reversed','cancelled') or accounting_status not in ('none','exception')"/>
+          <button type="object" name="action_authorize" string="Authorize Reversal" groups="gt_dairy_fat_snf_settlement.group_manager" invisible="accounting_status not in ('posted','pending','completed')"/>
+          <button type="object" name="action_reverse" string="Reverse" groups="gt_dairy_fat_snf_settlement.group_accountant" invisible="accounting_status != 'reversing'"/>
+          <button type="object" name="action_replace" string="Create Replacement" groups="gt_dairy_fat_snf_settlement.group_settlement" invisible="state not in ('reversed','cancelled')"/>
+          <field name="state" widget="statusbar"/>
+        </header>
+        <sheet>
+          <field name="currency_id" invisible="True"/>
+          <h1>
+            <field name="name"/>
+          </h1>
+          <div role="alert" class="alert alert-warning" invisible="not exception_status">
+            <field name="exception_reason"/>
+          </div>
+          <group>
+            <group>
+              <field name="batch_id"/>
+              <field name="farmer_id"/>
+              <field name="partner_id"/>
+              <field name="company_id"/>
+              <field name="center_id"/>
+              <field name="date_from"/>
+              <field name="date_to"/>
+              <field name="state"/>
+              <field name="accounting_status"/>
+              <field name="payment_status"/>
+              <field name="exception_status"/>
+            </group>
+            <group>
+              <field name="collection_count"/>
+              <field name="gross_milk_amount"/>
+              <field name="bonus_amount"/>
+              <field name="total_earnings"/>
+              <field name="deduction_amount"/>
+              <field name="net_payable"/>
+              <field name="shortfall"/>
+              <field name="actual_recovered_amount"/>
+              <field name="accounting_residual"/>
+            </group>
+          </group>
+          <notebook>
+            <page string="Milk Collections">
+              <group>
+                <field name="quantity_kg"/>
+                <field name="quantity_litre"/>
+                <field name="weighted_average_fat_kg"/>
+                <field name="weighted_average_fat_litre"/>
+                <field name="weighted_average_snf_kg"/>
+                <field name="weighted_average_snf_litre"/>
+              </group>
+              <field name="collection_line_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="source_reference"/>
+                  <field name="collection_id"/>
+                  <field name="business_date"/>
+                  <field name="allocated_amount"/>
+                  <field name="state"/>
+                </list>
+              </field>
+            </page>
+            <page string="Bonuses">
+              <field name="bonus_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="source_reference"/>
+                  <field name="adjustment_id"/>
+                  <field name="business_date"/>
+                  <field name="allocated_amount"/>
+                  <field name="state"/>
+                </list>
+              </field>
+            </page>
+            <page string="Deductions">
+              <field name="deduction_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="source_reference"/>
+                  <field name="adjustment_id"/>
+                  <field name="business_date"/>
+                  <field name="allocated_amount"/>
+                  <field name="state"/>
+                  <button type="object" name="action_defer" string="Defer" groups="gt_dairy_fat_snf_settlement.group_settlement" invisible="parent.state != 'draft' or state != 'reserved'"/>
+                </list>
+              </field>
+            </page>
+            <page string="Deferred Adjustments">
+              <field name="deferred_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="source_reference"/>
+                  <field name="adjustment_id"/>
+                  <field name="business_date"/>
+                  <field name="allocated_amount"/>
+                  <field name="state"/>
+                  <field name="released_by"/>
+                  <field name="release_reason"/>
+                </list>
+              </field>
+            </page>
+            <page string="Recovery Allocations">
+              <field name="recovery_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="name"/>
+                  <field name="recovery_source_id"/>
+                  <field name="committed_amount"/>
+                  <field name="actual_recovered_amount"/>
+                  <field name="state"/>
+                  <field name="exception_reason"/>
+                </list>
+              </field>
+            </page>
+            <page string="Accounting Documents" groups="gt_dairy_fat_snf_settlement.group_accountant">
+              <group>
+                <field name="vendor_bill_id"/>
+                <field name="reversal_move_id"/>
+              </group>
+              <field name="document_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="name"/>
+                  <field name="date"/>
+                  <field name="dairy_role"/>
+                  <field name="state"/>
+                  <field name="amount_total"/>
+                </list>
+              </field>
+            </page>
+            <page string="Payment Information" groups="gt_dairy_fat_snf_settlement.group_accountant">
+              <group>
+                <field name="payment_status"/>
+                <field name="standard_payment_state"/>
+              </group>
+              <field name="payment_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="name"/>
+                  <field name="date"/>
+                  <field name="amount"/>
+                  <field name="state"/>
+                  <field name="is_matched"/>
+                  <field name="is_reconciled"/>
+                </list>
+              </field>
+              <field name="payable_reconciliation_ids" widget="many2many_tags"/>
+            </page>
+            <page string="Approval Snapshot">
+              <group>
+                <field name="submitted_by"/>
+                <field name="submitted_at"/>
+                <field name="approved_by"/>
+                <field name="approved_at"/>
+                <field name="notes"/>
+              </group>
+              <field name="review_snapshot"/>
+              <field name="approval_snapshot"/>
+            </page>
+            <page string="Reversal History">
+              <group>
+                <field name="cancelled_by"/>
+                <field name="cancelled_at"/>
+                <field name="cancellation_reason"/>
+                <field name="reversal_authorized_by"/>
+                <field name="reversal_authorized_at"/>
+                <field name="reversal_reason"/>
+                <field name="reversed_by"/>
+                <field name="reversed_at"/>
+                <field name="original_id"/>
+                <field name="replacement_reason"/>
+              </group>
+            </page>
+            <page string="Audit History">
+              <field name="audit_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="occurred_at"/>
+                  <field name="user_id"/>
+                  <field name="previous_state"/>
+                  <field name="new_state"/>
+                  <field name="reason"/>
+                </list>
+              </field>
+            </page>
+          </notebook>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="view_settlement_search" model="ir.ui.view">
+    <field name="name">Farmer settlement search</field>
+    <field name="model">gt.dairy.settlement</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name"/>
+        <field name="farmer_id"/>
+        <field name="batch_id"/>
+        <field name="center_id"/>
+        <filter name="draft" string="Draft" domain="[('state','=','draft')]"/>
+        <filter name="submitted" string="Submitted" domain="[('state','=','submitted')]"/>
+        <filter name="approved" string="Approved" domain="[('state','=','approved')]"/>
+        <filter name="pending_vendor_bill" string="Pending Vendor Bill" domain="[('accounting_status','=','none'),('state','=','approved')]"/>
+        <filter name="draft_vendor_bill" string="Draft Vendor Bill" domain="[('accounting_status','=','draft')]"/>
+        <filter name="pending_recovery" string="Pending Recovery" domain="[('accounting_status','=','pending')]"/>
+        <filter name="outstanding_payable" string="Outstanding Payable" domain="[('accounting_residual','&gt;',0)]"/>
+        <filter name="fully_settled" string="Fully Settled" domain="[('payment_status','in',['settled','offset'])]"/>
+        <filter name="financial_exceptions" string="Financial Exceptions" domain="[('exception_status','=',True)]"/>
+        <filter name="supplemental_settlements" string="Supplemental Settlements" domain="[('batch_id.batch_type','=','supplemental')]"/>
+        <filter name="cancelled" string="Cancelled" domain="[('state','=','cancelled')]"/>
+        <filter name="reversed" string="Reversed" domain="[('state','=','reversed')]"/>
+        <group>
+          <filter name="by_company_id" string="company" context="{'group_by':'company_id'}"/>
+          <filter name="by_center_id" string="center" context="{'group_by':'center_id'}"/>
+          <filter name="by_farmer_id" string="farmer" context="{'group_by':'farmer_id'}"/>
+          <filter name="by_batch_id" string="batch" context="{'group_by':'batch_id'}"/>
+          <filter name="by_date_from" string="Settlement month" context="{'group_by':'date_from:month'}"/>
+          <filter name="by_state" string="state" context="{'group_by':'state'}"/>
+          <filter name="by_accounting_status" string="accounting status" context="{'group_by':'accounting_status'}"/>
+        </group>
+      </search>
+    </field>
+  </record>
+  <menuitem id="menu_settlements" parent="menu_dairy" sequence="15" name="Settlements" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant"/>
+  <menuitem id="menu_dairy_accounting" parent="menu_dairy" name="Accounting" sequence="16" groups="gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_settlement_batches" model="ir.actions.act_window">
+    <field name="name">Settlement Batches</field>
+    <field name="res_model">gt.dairy.settlement.batch</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[]</field>
+  </record>
+  <menuitem id="menu_p4_settlement_batches" parent="menu_settlements" action="p4_settlement_batches" sequence="1" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_farmer_settlements" model="ir.actions.act_window">
+    <field name="name">Farmer Settlements</field>
+    <field name="res_model">gt.dairy.settlement</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[]</field>
+  </record>
+  <menuitem id="menu_p4_farmer_settlements" parent="menu_settlements" action="p4_farmer_settlements" sequence="2" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_generate_settlement" model="ir.actions.act_window">
+    <field name="name">Generate Settlement</field>
+    <field name="res_model">gt.dairy.settlement.generate</field>
+    <field name="view_mode">form</field>
+    <field name="domain">[]</field>
+    <field name="target">new</field>
+  </record>
+  <menuitem id="menu_p4_generate_settlement" parent="menu_settlements" action="p4_generate_settlement" sequence="3" groups="gt_dairy_fat_snf_settlement.group_settlement"/>
+  <record id="p4_pending_approval" model="ir.actions.act_window">
+    <field name="name">Pending Approval</field>
+    <field name="res_model">gt.dairy.settlement</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('state','=','submitted')]</field>
+  </record>
+  <menuitem id="menu_p4_pending_approval" parent="menu_settlements" action="p4_pending_approval" sequence="4" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_financial_exceptions" model="ir.actions.act_window">
+    <field name="name">Financial Exceptions</field>
+    <field name="res_model">gt.dairy.settlement</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('exception_status','=',True)]</field>
+  </record>
+  <menuitem id="menu_p4_financial_exceptions" parent="menu_settlements" action="p4_financial_exceptions" sequence="5" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_supplemental_settlements" model="ir.actions.act_window">
+    <field name="name">Supplemental Settlements</field>
+    <field name="res_model">gt.dairy.settlement.batch</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('batch_type','=','supplemental')]</field>
+  </record>
+  <menuitem id="menu_p4_supplemental_settlements" parent="menu_settlements" action="p4_supplemental_settlements" sequence="6" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_cancelled_and_reversed_settlements" model="ir.actions.act_window">
+    <field name="name">Cancelled and Reversed Settlements</field>
+    <field name="res_model">gt.dairy.settlement</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('state','in',['cancelled','reversed'])]</field>
+  </record>
+  <menuitem id="menu_p4_cancelled_and_reversed_settlements" parent="menu_settlements" action="p4_cancelled_and_reversed_settlements" sequence="7" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_pending_vendor_bills" model="ir.actions.act_window">
+    <field name="name">Pending Vendor Bills</field>
+    <field name="res_model">gt.dairy.settlement</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('state','=','approved'),('accounting_status','in',['none','draft'])]</field>
+  </record>
+  <menuitem id="menu_p4_pending_vendor_bills" parent="menu_dairy_accounting" action="p4_pending_vendor_bills" sequence="8" groups="gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_pending_recovery" model="ir.actions.act_window">
+    <field name="name">Pending Recovery</field>
+    <field name="res_model">gt.dairy.settlement</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('accounting_status','=','pending')]</field>
+  </record>
+  <menuitem id="menu_p4_pending_recovery" parent="menu_dairy_accounting" action="p4_pending_recovery" sequence="9" groups="gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_accounting_exceptions" model="ir.actions.act_window">
+    <field name="name">Accounting Exceptions</field>
+    <field name="res_model">gt.dairy.settlement</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('accounting_status','=','exception')]</field>
+  </record>
+  <menuitem id="menu_p4_accounting_exceptions" parent="menu_dairy_accounting" action="p4_accounting_exceptions" sequence="10" groups="gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_settlement_accounting_documents" model="ir.actions.act_window">
+    <field name="name">Settlement Accounting Documents</field>
+    <field name="res_model">account.move</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[('dairy_settlement_id','!=',False)]</field>
+  </record>
+  <menuitem id="menu_p4_settlement_accounting_documents" parent="menu_dairy_accounting" action="p4_settlement_accounting_documents" sequence="11" groups="gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_recovery_allocations" model="ir.actions.act_window">
+    <field name="name">Recovery Allocations</field>
+    <field name="res_model">gt.dairy.recovery</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[]</field>
+  </record>
+  <menuitem id="menu_p4_recovery_allocations" parent="menu_dairy_accounting" action="p4_recovery_allocations" sequence="12" groups="gt_dairy_fat_snf_settlement.group_accountant"/>
+  <record id="p4_dairy_accounting_setup" model="ir.actions.act_window">
+    <field name="name">Dairy Accounting Setup</field>
+    <field name="res_model">gt.dairy.settlement.config</field>
+    <field name="view_mode">list,form</field>
+    <field name="domain">[]</field>
+  </record>
+  <menuitem id="menu_p4_dairy_accounting_setup" parent="menu_configuration" action="p4_dairy_accounting_setup" sequence="13" groups="gt_dairy_fat_snf_settlement.group_administrator"/>
+  <record id="farmer_settlements" model="ir.ui.view">
+    <field name="name">Farmer settlement links</field>
+    <field name="model">gt.dairy.farmer</field>
+    <field name="inherit_id" ref="view_farmer_phase2"/>
+    <field name="arch" type="xml">
+      <xpath expr="//div[@name='button_box']" position="inside">
+        <button type="object" name="action_settlements" args="['all']" class="oe_stat_button" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant" icon="fa-book" string="Settlements"/>
+        <button type="object" name="action_settlements" args="['approved']" class="oe_stat_button" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant" icon="fa-book" string="Approved Settlements"/>
+        <button type="object" name="action_settlements" args="['bills']" class="oe_stat_button" groups="gt_dairy_fat_snf_settlement.group_accountant" icon="fa-book" string="Vendor Bills"/>
+        <button type="object" name="action_settlements" args="['outstanding']" class="oe_stat_button" groups="gt_dairy_fat_snf_settlement.group_accountant" icon="fa-book" string="Outstanding Payables"/>
+        <button type="object" name="action_settlements" args="['recoveries']" class="oe_stat_button" groups="gt_dairy_fat_snf_settlement.group_manager,gt_dairy_fat_snf_settlement.group_settlement,gt_dairy_fat_snf_settlement.group_accountant" icon="fa-book" string="Recovery History"/>
+      </xpath>
+    </field>
+  </record>
+</odoo>
