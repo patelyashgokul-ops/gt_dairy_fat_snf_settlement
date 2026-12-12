@@ -60,6 +60,11 @@ class Generate(models.TransientModel):
             raise ValidationError(_('Check the company, centre and selected farmers.'))
         if not start or not end or end < start or end > center._business_today():
             raise ValidationError(_('Use an ordered inclusive period ending no later than today.'))
+        days = (end - start).days + 1
+        if (self.period_type in ('daily', 'weekly', 'fortnightly')
+                and days != {'daily': 1, 'weekly': 7, 'fortnightly': 14}[self.period_type]
+                or self.period_type == 'monthly' and not 28 <= days <= 31):
+            raise ValidationError(_('Check the inclusive period length or choose Custom.'))
         if reserve:
             guard(self.env, c)
             lock(self.original_batch_id | self.original_id.batch_id, self.original_id)

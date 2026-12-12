@@ -158,7 +158,10 @@ class Recovery(models.Model):
                  'bill_payable_id.move_id.reversal_move_ids.state', 'recovery_move_line_id.amount_residual',
                  'recovery_payable_id.amount_residual', 'recovery_move_line_id.matched_debit_ids',
                  'recovery_payable_id.matched_credit_ids', 'source_move_line_id.account_id',
-                 'source_move_line_id.partner_id', 'source_move_line_id.debit')
+                 'source_move_line_id.partner_id', 'source_move_line_id.debit', 'source_move_line_id.currency_id',
+                 'source_move_line_id.account_id.active', 'source_move_line_id.account_id.reconcile',
+                 'recovery_move_line_id.balance', 'recovery_move_line_id.partner_id', 'recovery_move_line_id.account_id',
+                 'bill_payable_id.partner_id', 'recovery_payable_id.partner_id', 'bill_payable_id.balance')
     def _evidence(self):
         for r in self:
             r.actual_recovered_amount = 0
@@ -170,9 +173,13 @@ class Recovery(models.Model):
             try:
                 refs = matching(source, credit, r.committed_amount) | matching(debit, r.bill_payable_id,
                                                                              r.settlement_id.deduction_amount)
-                if (refs != r.reconciliation_reference_ids or sorted(refs.ids) != r.evidence['partials']
+                if (r.state == 'exception' or refs != r.reconciliation_reference_ids or sorted(refs.ids) != r.evidence['partials']
                         or not r.recovery_source_id._eligible(source) or credit.account_id != source.account_id
                         or bill.state != 'posted' or entry.state != 'posted' or credit.move_id != entry
+                        or debit.account_id != r.bill_payable_id.account_id or debit.balance != r.settlement_id.deduction_amount
+                        or r.bill_payable_id.balance != -r.settlement_id.total_earnings or credit.credit != r.committed_amount
+                        or any(l.partner_id != r.partner_id or l.currency_id != r.currency_id
+                               for l in (credit | debit | r.bill_payable_id))
                         or debit.move_id != entry or debit.amount_residual or credit.amount_residual
                         or (bill | entry).reversal_move_ids.filtered(lambda m: m.state == 'posted')):
                     raise ValidationError(_('Changed accounting evidence.'))
@@ -200,7 +207,7 @@ class SettlementAccounting(models.Model):
         ('offset', 'Fully Offset'), ('exception', 'Payment or Reconciliation Exception'), ('reversed', 'Reversed')],
         compute='_status', store=True, index=True)
     standard_payment_state = fields.Selection(string="Standard bill payment state", related='vendor_bill_id.payment_state', groups=ACCOUNTANT)
-    payment_ids = fields.Many2many(related='vendor_bill_id.matched_payment_ids', groups=ACCOUNTANT)
+    payment_ids = fields.Many2many(related='vendor_bill_id.reconciled_payment_ids', groups=ACCOUNTANT)
     payable_reconciliation_ids = fields.Many2many('account.partial.reconcile', compute='_payment_links', groups=ACCOUNTANT)
     exception_status = fields.Boolean(compute='_status', store=True, index=True)
     exception_reason = fields.Text(compute='_status', store=True)
@@ -215,7 +222,9 @@ class SettlementAccounting(models.Model):
                  'vendor_bill_id.reversal_move_ids.state', 'vendor_bill_id.amount_total', 'vendor_bill_id.partner_id',
                  'vendor_bill_id.line_ids.amount_residual', 'recovery_ids.actual_recovered_amount',
                  'recovery_ids.recovery_source_id.review_required', 'recovery_ids.state', 'reversal_authorized_by',
-                 'reversal_move_id.state', 'recovery_ids.reversal_move_id.state', 'state', 'shortfall', 'deduction_amount')
+                 'reversal_move_id.state', 'recovery_ids.reversal_move_id.state', 'state', 'shortfall', 'deduction_amount',
+                 'reversal_move_id.line_ids.amount_residual', 'recovery_ids.reversal_move_id.line_ids.amount_residual',
+                 'reversal_move_id.reversal_move_ids.state', 'recovery_ids.reversal_move_id.reversal_move_ids.state')
     def _status(self):
         for s in self:
             bill = s.vendor_bill_id
@@ -226,7 +235,10 @@ class SettlementAccounting(models.Model):
             if s.state == 'reversed':
                 acc = payment = 'reversed'
                 if (s.reversal_move_id.state != 'posted' or bill.state != 'posted' or residual
-                        or any(r.reversal_move_id.state != 'posted' or r.recovery_move_id.state != 'posted'
+                        or (s.reversal_move_id | recs.reversal_move_id).reversal_move_ids.filtered(lambda m: m.state == 'posted')
+                        or any(l.amount_residual for l in (s.reversal_move_id | recs.reversal_move_id).line_ids
+                               if l.account_id.reconcile)
+                        or any(r.recovery_move_id and (r.reversal_move_id.state != 'posted' or r.recovery_move_id.state != 'posted')
                                for r in recs)):
                     problem = _('Reversal evidence changed.')
             elif s.state != 'cancelled':
@@ -452,7 +464,7 @@ class SettlementAccounting(models.Model):
         bill, offset = self.vendor_bill_id, self.recovery_move_ids
         if (reviewed is not True or not self.reversal_authorized_by or self.reversal_authorized_by == self.env.user
                 or bill.state != 'posted' or (bill | offset).reversal_move_ids or self.exception_status
-                or bill.matched_payment_ids or (offset and offset.state != 'posted')):
+                or bill.matched_payment_ids or bill.reconciled_payment_ids or (offset and offset.state != 'posted')):
             raise ValidationError(_('Require independent manager authorization, accountant review and no external payment or reversal.'))
         self._validate_bill(bill)
         for doc in bill | offset:
@@ -532,6 +544,8 @@ class SettlementAccounting(models.Model):
         last = 0
         while rows := self.search([('id', '>', last), ('state', '!=', 'cancelled')], order='id', limit=200):
             for s in rows:
+                for r in s.recovery_ids.filtered(lambda r: r.state == 'applied' and r.exception_reason):
+                    r._change(state='exception')
                 if s.exception_reason != s.reported_exception:
                     s._audit(s.exception_reason or 'Accounting exception cleared', documents=s.document_ids.ids)
                     s._change(reported_exception=s.exception_reason)
@@ -567,7 +581,8 @@ class AccountMove(models.Model):
 
     def copy(self, default=None):
         if self.sudo().dairy_settlement_id and self.env.context.get('_dairy') is not _INTERNAL:
-            if len(self) != 1 or (default or {}).get('reversed_entry_id') != self.id or self.state != 'posted':
+            if len(self) != 1 or (default or {}).get('reversed_entry_id') != self.id or self.state != 'posted' or (
+                    self.move_type == 'in_invoice' and default.get('move_type') != 'in_refund'):
                 raise AccessError(_('Do not duplicate a settlement obligation.'))
         return super().copy(default)
 

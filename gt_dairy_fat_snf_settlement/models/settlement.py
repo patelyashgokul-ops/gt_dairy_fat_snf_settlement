@@ -1,5 +1,4 @@
 # Copyright 2026 Golok Technology. License OPL-1.
-from collections import defaultdict
 from math import fsum
 
 from odoo import api, fields, models, _
@@ -70,6 +69,13 @@ def eligible_milk(m):
         m._validate_snapshot(m.pricing_snapshot)
         return (m.state == 'approved' and not m.replacement_collection_id and m.fat_provided
                 and m.pricing_snapshot['currency_id'] == m.currency_id.id
+                and m.pricing_snapshot['chart_id'] == m.rate_chart_id.id
+                and m.pricing_snapshot['business_date'] == str(m.collection_date)
+                and m.pricing_snapshot['farmer_identity'] == m.farmer_identity
+                and m.pricing_snapshot['center_identity'] == m.center_identity
+                and m.pricing_snapshot['quantity_basis'] == m.quantity_basis
+                and float(m.pricing_snapshot['quantity']) == m.quantity
+                and m.pricing_snapshot['approved_by'] == m.approved_by.id
                 and m.pricing_snapshot['collection_reference'] == m.name
                 and float(m.pricing_snapshot['gross_amount']) == m.gross_amount)
     except (ValidationError, ValueError, TypeError):
@@ -273,7 +279,10 @@ class Batch(models.Model):
             if not rows or any(s.state == 'reversed' for s in rows):
                 raise ValidationError(_('No eligible batch.'))
             if operation == 'submit':
-                rows.filtered(lambda s: s.state == 'draft').action_submit()
+                drafts = rows.filtered(lambda s: s.state == 'draft')
+                if not drafts:
+                    raise ValidationError(_('No drafts to submit.'))
+                drafts.action_submit()
             elif operation == 'approve':
                 if not rows.filtered(lambda s: s.state == 'submitted'):
                     raise ValidationError(_('Submit the settlements first.'))
@@ -486,6 +495,24 @@ class Settlement(models.Model):
                 s._transition('cancelled', 'Released allocations — ' + reason, cancellation_reason=reason,
                               cancelled_by=self.env.uid, cancelled_at=fields.Datetime.now())
         return True
+
+    def _statement_rows(self):
+        """Phase 5 input, scoped to a caller-selected company and explicit records."""
+        self.check_access('read')
+        self._require_role('manager', 'settlement', 'accountant')
+        if len(self.company_id) > 1 or len(self) > 1000:
+            raise ValidationError(_('Read at most 1,000 settlements in a single company.'))
+        for s in self:
+            yield dict(reference=s.name, company=s.company_id.id, currency=s.currency_id.id,
+                       center=s.center_id.id, farmer=s.farmer_id.id, state=s.state,
+                       approved=s.approval_snapshot, accounting=s.accounting_status,
+                       payment=s.payment_status, residual=s.accounting_residual if s.sudo().vendor_bill_id.state == 'posted' else None,
+                       recovered=s.actual_recovered_amount, exception=s.exception_reason,
+                       milk=s.collection_line_ids.mapped('source_snapshot'),
+                       adjustments=[(i.source_snapshot, i.state, i.release_reason) for i in s.adjustment_line_ids],
+                       recoveries=[(r.name, r.state, r.actual_recovered_amount) for r in s.recovery_ids],
+                       original=s.original_id.name, reversed_at=s.reversed_at, reversal=s.reversal_reason,
+                       cancellation=s.cancellation_reason)
 
     def action_replace(self):
         self.ensure_one()
