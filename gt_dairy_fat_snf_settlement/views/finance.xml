@@ -114,9 +114,6 @@
             <field name="eligible_residual"/>
             <field name="approved_recovery_amount"/>
             <field name="available_for_new_recovery"/>
-            <field name="reserved_amount" string="Reserved within commitments"/>
-            <field name="committed_amount" string="Committed within commitments"/>
-            <field name="applied_amount" string="Actually reconciled"/>
             <div colspan="2" class="text-muted">Commitments reduce available capacity. Only accounting reconciliation reduces the debt.</div>
           </group>
           <notebook>
@@ -266,9 +263,6 @@
             <field name="eligible_residual"/>
             <field name="approved_recovery_amount"/>
             <field name="available_for_new_recovery"/>
-            <field name="reserved_amount" string="Reserved within commitments"/>
-            <field name="committed_amount" string="Committed within commitments"/>
-            <field name="applied_amount" string="Actually reconciled"/>
             <div colspan="2" class="text-muted">Commitments reduce available capacity. Only accounting reconciliation reduces the debt.</div>
           </group>
           <notebook>
