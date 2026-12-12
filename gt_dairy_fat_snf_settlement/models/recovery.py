@@ -22,7 +22,7 @@ class Source(models.Model):
     verified_by = fields.Many2one('res.users', readonly=True)
     verified_at = fields.Datetime(readonly=True)
     state = fields.Selection([('draft', 'Draft'), ('verified', 'Verified'), ('closed', 'Closed'),
-                              ('cancelled', 'Cancelled')], required=True, default='draft', index=True)
+                              ('cancelled', 'Cancelled')], required=True, default='draft', readonly=True, index=True)
     evidence_attachment_ids = fields.One2many(DOC, 'source_id')
     commitment_ids = fields.One2many(ADJ, 'recovery_source_id')
     advance_ids = fields.One2many(ADV, 'recovery_source_id')
@@ -134,3 +134,4 @@ class Source(models.Model):
                 or self.approved_recovery_amount or self.advance_ids.filtered(lambda a: a.state in ('approved','submitted'))):
             raise ValidationError(_('Resolve the receivable, commitments and advance first.'))
         return self._transition('closed', 'Receivable resolved')
+

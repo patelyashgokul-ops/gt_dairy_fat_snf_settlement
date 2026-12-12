@@ -95,7 +95,7 @@ class Finance(models.AbstractModel):
     _order = 'id desc'
     name = fields.Char(required=True, readonly=True, index=True)
     company_id = fields.Many2one('res.company', required=True, default=lambda s: s.env.company, index=True)
-    currency_id = fields.Many2one('res.currency', required=True, readonly=True)
+    currency_id = fields.Many2one('res.currency', required=True, readonly=True, default=lambda s: s.env.company.currency_id)
     farmer_id = fields.Many2one('gt.dairy.farmer', required=True, check_company=True, ondelete='restrict', index=True)
     partner_id = fields.Many2one('res.partner', required=True, check_company=True, readonly=True, ondelete='restrict')
     center_id = fields.Many2one('gt.dairy.center', required=True, check_company=True, readonly=True, index=True)
@@ -239,4 +239,5 @@ class Finance(models.AbstractModel):
         return dict(type='ir.actions.act_window', res_model='gt.dairy.finance.reason', target='new',
                     views=[(False, 'form')], context={'default_operation': operation,
                     'default_record_id': self.id, 'default_record_model': self._name})
+
 

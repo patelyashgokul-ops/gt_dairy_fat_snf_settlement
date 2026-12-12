@@ -82,7 +82,7 @@ class Advance(models.Model):
     _documents = 'disbursement_evidence_ids'
     _inputs = {'advance_date', 'advance_amount', 'recovery_source_id', 'purpose', 'notes',
                'disbursement_reference', 'disbursement_date', _documents}
-    state = fields.Selection(STATES + [('closed', 'Closed')], default='draft', required=True, index=True)
+    state = fields.Selection(STATES + [('closed', 'Closed')], default='draft', readonly=True, required=True, index=True)
     advance_date = fields.Date(default=fields.Date.context_today, required=True, index=True)
     advance_amount = fields.Monetary(required=True, aggregator=False)
     disbursement_reference = fields.Char(required=True, index=True)
@@ -135,7 +135,7 @@ class Adjustment(models.Model):
     _documents = 'evidence_attachment_ids'
     _inputs = {'category_id', 'adjustment_date', 'eligible_from_date', 'amount', 'external_reference',
                'recovery_source_id', 'advance_id', 'description', 'notes', _documents}
-    state = fields.Selection(STATES, default='draft', required=True, index=True)
+    state = fields.Selection(STATES, default='draft', readonly=True, required=True, index=True)
     category_id = fields.Many2one(CAT, required=True, ondelete='restrict', check_company=True, index=True)
     adjustment_type = fields.Selection(related='category_id.adjustment_type', store=True, index=True)
     recovery_type = fields.Selection(related='category_id.recovery_type')
@@ -215,3 +215,4 @@ class Adjustment(models.Model):
         if rows.filtered('review_required'):
             raise ValidationError(_('Review the affected recovery sources before settlement.'))
         return rows
+
