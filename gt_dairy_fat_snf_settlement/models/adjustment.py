@@ -25,6 +25,9 @@ class Request(models.AbstractModel):
 
     def _validate(self, final=False):
         super()._validate(final)
+        amount = self.amount if self._name == ADJ else self.advance_amount
+        if amount <= 0 or self.currency_id.round(amount) != amount:
+            raise ValidationError(_('A positive amount in company currency is required.'))
         source = self.recovery_source_id
         if source:
             source.check_access('read')
@@ -91,7 +94,8 @@ class Advance(models.Model):
     recovered_through_settlement_amount = fields.Monetary(compute='_reductions', aggregator=False)
     other_reductions = fields.Monetary(compute='_reductions', aggregator=False)
     _source_unique = models.UniqueIndex("(recovery_source_id) WHERE state IN ('approved','closed')")
-    _reference_unique = models.Constraint('UNIQUE(company_id,disbursement_reference)', 'Duplicate disbursement reference.')
+    _reference_unique = models.UniqueIndex(
+        "(company_id, disbursement_reference) WHERE state NOT IN ('rejected','cancelled')")
 
     @api.depends('state', 'outstanding_receivable_amount', 'advance_amount', 'review_required')
     def _reductions(self):

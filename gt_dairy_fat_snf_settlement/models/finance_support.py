@@ -139,6 +139,8 @@ class Farmer(models.Model):
         return super()._has_locked_usage() or any(self.env[m].sudo().search_count(
             [('farmer_id', 'in', self.ids)], limit=1) for m in LINK)
 
+    @api.depends('finance_source_ids.available_for_new_recovery', 'finance_source_ids.review_required',
+                 'finance_adjustment_ids.state', 'finance_advance_ids.state')
     def _finance(self):
         domain = [('farmer_id', 'in', self.ids)]
         sources = self.env[SOURCE].search(domain).grouped('farmer_id')
@@ -156,6 +158,10 @@ class Farmer(models.Model):
             f.recovery_capacity = sum(s.available_for_new_recovery for s in rows
                                       if s.source_type != 'advance' or s in loans.recovery_source_id)
 
+    finance_source_ids = fields.One2many(SOURCE, 'farmer_id', groups=FIN)
+    finance_adjustment_ids = fields.One2many(ADJ, 'farmer_id', groups=FIN)
+    finance_advance_ids = fields.One2many(ADV, 'farmer_id', groups=FIN)
+
     def action_finance(self, scope='adjustments'):
         self.ensure_one()
         self.check_access('read')
@@ -166,4 +172,5 @@ class Farmer(models.Model):
             domain.append(('adjustment_type', '=', scope))
         return dict(type='ir.actions.act_window', name=scope.title(), res_model=model, domain=domain,
                     views=[(False, 'list'), (False, 'form')],
-                    context=dict(default_farmer_id=self.id, default_company_id=self.company_id.id))
+                    context=dict(default_farmer_id=self.id, default_company_id=self.company_id.id,
+                                 finance_kind=scope if scope in ('deduction', 'bonus') else False))
