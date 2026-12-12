@@ -142,6 +142,8 @@ class Preview(models.TransientModel):
                 ('center_id', '=', r.center_id.id), ('state', '=', 'approved'),
                 ('replacement_collection_id', '=', False), ('collection_date', '>=', r.date_from),
                 ('collection_date', '<=', r.date_to)])
+            milk -= self.env['gt.dairy.settlement.line'].search([
+                ('collection_id', 'in', milk.ids), ('state', '!=', 'released')]).collection_id
             for entry in milk:
                 entry._validate_snapshot(entry.pricing_snapshot)
             rounded = r.currency_id.round
@@ -169,19 +171,21 @@ class Farmer(models.Model):
 
     @api.depends('finance_source_ids.available_for_new_recovery', 'finance_source_ids.review_required',
                  'finance_source_ids.eligible_residual',
-                 'finance_adjustment_ids.state', 'finance_advance_ids.state')
+                 'finance_adjustment_ids.state', 'finance_advance_ids.state', 'finance_source_ids.applied_amount',
+                 'finance_adjustment_ids.settlement_line_ids.state')
     def _finance(self):
         domain = [('farmer_id', 'in', self.ids)]
         sources = self.env[SOURCE].search(domain).grouped('farmer_id')
         advances = self.env[ADV].search(domain + [('approved_at', '!=', False)]).grouped('farmer_id')
         totals = {(f, kind): total for f, kind, total in self.env[ADJ]._read_group(
-            domain + [('state', '=', 'approved')], ['farmer_id', 'adjustment_type'], ['amount:sum'])}
+            domain + [('state', '=', 'approved'), ('settlement_line_ids', 'not any',
+                     [('state', '=', 'applied'), ('adjustment_type', '=', 'bonus')])], ['farmer_id', 'adjustment_type'], ['amount:sum'])}
         for f in self:
             rows = sources.get(f, self.env[SOURCE])
             loans = advances.get(f, self.env[ADV])
             f.historical_principal = sum(loans.mapped('advance_amount'))
             f.current_advance_residual = sum(loans.mapped('eligible_residual'))
-            f.approved_deductions = totals.get((f, 'deduction'), 0)
+            f.approved_deductions = sum(rows.mapped('approved_recovery_amount'))
             f.approved_bonuses = totals.get((f, 'bonus'), 0)
             f.financial_exceptions = len(rows.filtered('review_required'))
             f.recovery_capacity = sum(s.available_for_new_recovery for s in rows

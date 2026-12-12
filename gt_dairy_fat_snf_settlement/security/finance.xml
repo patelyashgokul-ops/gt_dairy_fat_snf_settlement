@@ -39,7 +39,7 @@
   <field name="name">Dairy finance audit</field>
   <field name="model_id" ref="model_gt_dairy_audit"/>
   <field name="operation">r</field>
-  <field name="domain">[] if user.has_group('gt_dairy_fat_snf_settlement.group_settlement') or user.has_group('gt_dairy_fat_snf_settlement.group_manager') or user.has_group('gt_dairy_fat_snf_settlement.group_accountant') else [('adjustment_id','=',False),('source_id','=',False),('advance_id','=',False)]</field>
+  <field name="domain">[] if user.has_group('gt_dairy_fat_snf_settlement.group_settlement') or user.has_group('gt_dairy_fat_snf_settlement.group_manager') or user.has_group('gt_dairy_fat_snf_settlement.group_accountant') else [('adjustment_id','=',False),('source_id','=',False),('advance_id','=',False),('batch_id','=',False)]</field>
 </record>
 <record id="cron_review" model="ir.cron">
   <field name="name">Dairy receivable review</field>

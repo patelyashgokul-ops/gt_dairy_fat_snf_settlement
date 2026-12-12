@@ -97,11 +97,11 @@ class Advance(models.Model):
     _reference_unique = models.UniqueIndex(
         "(company_id, disbursement_reference) WHERE state NOT IN ('rejected','cancelled')")
 
-    @api.depends('state', 'outstanding_receivable_amount', 'advance_amount', 'review_required')
+    @api.depends('state', 'outstanding_receivable_amount', 'advance_amount', 'review_required', 'recovery_source_id.applied_amount')
     def _reductions(self):
         for r in self:
-            r.recovered_through_settlement_amount = 0
-            r.other_reductions = (r.advance_amount - r.outstanding_receivable_amount
+            r.recovered_through_settlement_amount = r.recovery_source_id.applied_amount
+            r.other_reductions = (r.advance_amount - r.outstanding_receivable_amount - r.recovered_through_settlement_amount
                                   if r.approved_at and not r.review_required else 0)
 
     def _validate(self, final=False):
@@ -118,7 +118,7 @@ class Advance(models.Model):
             raise ValidationError(_('Match the verified, outstanding, unused advance principal, disbursement date and reference.'))
 
     def _has_active_recovery(self):
-        return bool(self.approved_recovery_amount or self.commitment_ids.filtered(lambda a: a._allocated()))
+        return bool(self.approved_recovery_amount or self.review_required)
 
     def action_close(self):
         self._require_role('manager')
@@ -184,7 +184,23 @@ class Adjustment(models.Model):
 
     def _allocated(self):
         self.ensure_one()
-        return False  # Phase 4 must query active and applied allocations here.
+        return bool(self.settlement_line_ids.filtered(lambda a: a.state != 'released'))
+
+    settlement_line_ids = fields.One2many('gt.dairy.settlement.adjustment.line', 'adjustment_id')
+
+    def _settleable(self, center, end):
+        source = self.recovery_source_id
+        return (self.state == 'approved' and self.approved_by and self.center_id == center
+                and self.company_id == center.company_id and self.currency_id == self.company_id.currency_id
+                and self.partner_id == self.farmer_id.partner_id and self.evidence_attachment_ids
+                and self.eligible_from_date <= end and self.amount > 0
+                and (self.adjustment_type == 'bonus' or (
+                    source.state == 'verified' and not source.review_required and source.evidence_attachment_ids
+                    and source.farmer_id == self.farmer_id and source.partner_id == self.partner_id
+                    and source.company_id == self.company_id and source.center_id == center
+                    and source.source_type == self.recovery_type
+                    and (source.source_type != 'advance' or self.advance_id.state == 'approved'
+                         and self.advance_id.recovery_source_id == source and self.advance_id.disbursement_evidence_ids))))
 
     def action_replace(self):
         return self._replace()

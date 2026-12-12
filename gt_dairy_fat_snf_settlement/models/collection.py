@@ -373,8 +373,9 @@ class Collection(models.Model):
             'unit_rate': float(result['unit_rate']), 'gross_amount': float(result['gross_amount'])}
 
     def _check_settlement_correction_allowed(self):
-        """Phase 4 extends under the SAME company/collection lock, checking ALL
-        active allocations including draft reservations. No settlement model yet."""
+        if self.env['gt.dairy.settlement.line'].sudo().search_count([
+                ('collection_id', 'in', self.ids), ('state', '!=', 'released')], limit=1):
+            raise ValidationError(_('Release this settlement allocation before correcting the collection.'))
         return True
 
     def action_approve(self):
@@ -471,6 +472,9 @@ class Collection(models.Model):
             raise ValidationError(_('Select an ordered business period.'))
         records = self.search([('company_id', '=', company.id), ('state', '=', 'approved'),
             ('replacement_collection_id', '=', False), ('collection_date', '>=', start), ('collection_date', '<=', end)])
+        used = self.env['gt.dairy.settlement.line'].sudo().search([
+            ('collection_id', 'in', records.ids), ('state', '!=', 'released')])
+        records -= used.collection_id
         for r in records: r._validate_snapshot(r.pricing_snapshot)
         return records
 

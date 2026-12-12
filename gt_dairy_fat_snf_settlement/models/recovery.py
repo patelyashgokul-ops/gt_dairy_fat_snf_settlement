@@ -31,6 +31,10 @@ class Source(models.Model):
     approved_recovery_amount = fields.Monetary(compute='_balances', aggregator=False)
     available_for_new_recovery = fields.Monetary(compute='_balances', aggregator=False, search='_search_available')
     review_required = fields.Boolean(compute='_balances', search='_search_review')
+    recovery_ids = fields.One2many('gt.dairy.recovery', 'recovery_source_id')
+    reserved_amount = fields.Monetary(compute='_balances', aggregator=False)
+    committed_amount = fields.Monetary(compute='_balances', aggregator=False)
+    applied_amount = fields.Monetary(compute='_balances', aggregator=False)
     exception_open = fields.Boolean(readonly=True)
     audit_ids = fields.One2many('gt.dairy.audit', 'source_id')
     _line_unique = models.Constraint('UNIQUE(source_move_line_id)', 'This journal item is already registered.')
@@ -49,6 +53,8 @@ class Source(models.Model):
                 and line.partner_id == self.partner_id and line.currency_id == self.currency_id
                 and line.move_id.currency_id == self.currency_id
                 and self.company_id.currency_id == self.currency_id and line.account_id.reconcile
+                and line.account_id.active and self.company_id in line.account_id.company_ids
+                and (not line.account_id.currency_id or line.account_id.currency_id == self.currency_id)
                 and line.account_id.account_type == 'asset_receivable' and line.debit > 0
                 and not line.move_id.reversal_move_ids.filtered(lambda m: m.state == 'posted')
                 and not line.move_id.reversed_entry_id
@@ -72,7 +78,8 @@ class Source(models.Model):
                  'source_move_line_id.account_id.reconcile', 'source_move_line_id.account_id.account_type',
                  'source_move_line_id.debit', 'source_move_line_id.currency_id', 'source_move_line_id.date',
                  'source_move_line_id.move_id.currency_id', 'source_move_line_id.move_id.reversed_entry_id',
-                 'commitment_ids.state', 'commitment_ids.amount')
+                 'commitment_ids.state', 'commitment_ids.amount', 'recovery_ids.state',
+                 'recovery_ids.actual_recovered_amount', 'source_move_line_id.account_id.active')
     def _balances(self):
         self.check_access('read')
         totals = {s.id: total for s, total in self.env[ADJ]._read_group(
@@ -81,7 +88,12 @@ class Source(models.Model):
         # Only verified, company-rule checked sources expose scalar balances.
         line_ids = self.filtered('verified_at').sudo().mapped('source_move_line_id').ids
         for r in self:
-            committed = r.currency_id.round(totals.get(r.id, 0))
+            recs = r.recovery_ids
+            r.reserved_amount = sum(x.committed_amount for x in recs if x.state == 'reserved')
+            r.committed_amount = sum(x.committed_amount for x in recs if x.state == 'committed')
+            r.applied_amount = r.currency_id.round(sum(recs.mapped('actual_recovered_amount')))
+            broken = any(x.state in ('applied', 'exception') and not x.actual_recovered_amount for x in recs)
+            committed = r.currency_id.round(totals.get(r.id, 0) - r.applied_amount)
             line = r.sudo().source_move_line_id.with_prefetch(line_ids) if r.verified_at else False
             valid = bool(line and r._eligible(line))
             current = line.amount_residual if line and line.company_id == r.company_id and line.partner_id == r.partner_id and line.currency_id == r.currency_id else 0
@@ -90,7 +102,7 @@ class Source(models.Model):
             r.eligible_residual = eligible
             r.approved_recovery_amount = committed
             r.available_for_new_recovery = max(0, r.currency_id.round(eligible - committed))
-            r.review_required = bool(r.verified_at and (not valid or committed > eligible or current < 0
+            r.review_required = bool(r.verified_at and (broken or not valid or committed > eligible or current < 0
                                      or current > r.original_receivable_amount or (r.state == 'closed' and current)))
 
     def _scan(self, field, operator, value):
