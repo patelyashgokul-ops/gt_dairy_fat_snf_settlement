@@ -186,7 +186,7 @@
         <separator/>
         <filter name="review" string="Financial Exceptions" domain="[('review_required','=',True)]"/>
         <filter name="capacity" string="Available Recovery Capacity" domain="[('available_for_new_recovery','&gt;',0)]"/>
-        <filter name="outstanding" string="Outstanding Advances" domain="[('state','=','approved'),('recovery_source_id.source_move_line_id.amount_residual','&gt;',0)]"/>
+        <filter name="outstanding" string="Outstanding Advances" domain="[('state','=','approved'),('outstanding_receivable_amount','&gt;',0)]"/>
         <group>
           <filter name="by_farmer_id" string="farmer" context="{'group_by':'farmer_id'}"/>
           <filter name="by_center_id" string="center" context="{'group_by':'center_id'}"/>
@@ -246,7 +246,7 @@
               <field name="partner_id"/>
             </group>
             <group>
-              <field name="category_id" readonly="state != 'draft'" domain="[('company_id','=',company_id)]"/>
+              <field name="category_id" readonly="state != 'draft'" domain="[('company_id','=',company_id)] + ([('adjustment_type','=',context.get('finance_kind'))] if context.get('finance_kind') else [])"/>
               <field name="adjustment_type"/>
               <field name="recovery_type"/>
               <field name="adjustment_date" readonly="state != 'draft'"/>

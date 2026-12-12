@@ -90,7 +90,7 @@ class Category(models.Model):
 class Finance(models.AbstractModel):
     _name = 'gt.dairy.finance'
     _description = 'Dairy financial record'
-    _inherit = ['gt.dairy.mixin', 'mail.activity.mixin']
+    _inherit = ['gt.dairy.mixin', 'mail.thread', 'mail.activity.mixin']
     _check_company_auto = True
     _order = 'id desc'
     name = fields.Char(required=True, readonly=True, index=True)
@@ -239,3 +239,4 @@ class Finance(models.AbstractModel):
         return dict(type='ir.actions.act_window', res_model='gt.dairy.finance.reason', target='new',
                     views=[(False, 'form')], context={'default_operation': operation,
                     'default_record_id': self.id, 'default_record_model': self._name})
+

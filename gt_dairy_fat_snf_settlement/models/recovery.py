@@ -26,7 +26,7 @@ class Source(models.Model):
     evidence_attachment_ids = fields.One2many(DOC, 'source_id')
     commitment_ids = fields.One2many(ADJ, 'recovery_source_id')
     advance_ids = fields.One2many(ADV, 'recovery_source_id')
-    outstanding_receivable_amount = fields.Monetary(compute='_balances', aggregator=False)
+    outstanding_receivable_amount = fields.Monetary(compute='_balances', aggregator=False, search='_search_outstanding')
     eligible_residual = fields.Monetary(compute='_balances', aggregator=False)
     approved_recovery_amount = fields.Monetary(compute='_balances', aggregator=False)
     available_for_new_recovery = fields.Monetary(compute='_balances', aggregator=False, search='_search_available')
@@ -100,6 +100,9 @@ class Source(models.Model):
 
     def _search_review(self, operator, value):
         return self._scan('review_required', operator, value)
+
+    def _search_outstanding(self, operator, value):
+        return self._scan('outstanding_receivable_amount', operator, value)
 
     def _search_available(self, operator, value):
         return self._scan('available_for_new_recovery', operator, value)
