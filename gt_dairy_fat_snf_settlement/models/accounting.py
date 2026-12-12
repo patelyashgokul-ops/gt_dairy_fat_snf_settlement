@@ -6,7 +6,7 @@ from odoo import api, fields, models, Command, _
 from odoo.exceptions import AccessError, ValidationError
 
 from .finance import PREFIX, SOURCE, ADV, clean, guard
-from .settlement import SET, REC, ITEM, PRIVATE, CONFIG, ACCOUNTANT, LIFE, link, money, dialog
+from .settlement import SET, REC, ITEM, PRIVATE, CONFIG, ACCOUNTANT, LIFE, link, money, dialog, snapshot
 
 # Identity is process local. RPC contexts cannot manufacture this capability.
 _INTERNAL = object()
@@ -199,7 +199,7 @@ class SettlementAccounting(models.Model):
         ('unpaid', 'Unpaid'), ('partial', 'Partially Settled'), ('settled', 'Fully Settled'),
         ('offset', 'Fully Offset'), ('exception', 'Payment or Reconciliation Exception'), ('reversed', 'Reversed')],
         compute='_status', store=True, index=True)
-    standard_payment_state = fields.Selection(related='vendor_bill_id.payment_state', groups=ACCOUNTANT)
+    standard_payment_state = fields.Selection(string="Standard bill payment state", related='vendor_bill_id.payment_state', groups=ACCOUNTANT)
     payment_ids = fields.Many2many(related='vendor_bill_id.matched_payment_ids', groups=ACCOUNTANT)
     payable_reconciliation_ids = fields.Many2many('account.partial.reconcile', compute='_payment_links', groups=ACCOUNTANT)
     exception_status = fields.Boolean(compute='_status', store=True, index=True)
