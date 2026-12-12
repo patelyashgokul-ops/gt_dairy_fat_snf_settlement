@@ -221,6 +221,11 @@ class Finance(models.AbstractModel):
     def _transition(self, state, reason, **values):
         old = self.state
         super(Finance, clean(self)).write(dict(values, state=state))
+        if self._name == ADJ and 'approved' in (old, state):
+            # A different manager can cancel a bonus cached by the officer's
+            # private transient preview in this same transaction.
+            self.env['gt.dairy.finance.preview'].invalidate_model(
+                ['gross', 'bonuses', 'earnings', 'deductions', 'net', 'shortfall'])
         self._todo()
         self.env['gt.dairy.audit']._financial(self, old, reason)
         return True
