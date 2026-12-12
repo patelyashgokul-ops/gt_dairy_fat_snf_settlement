@@ -48,7 +48,7 @@ class Collection(models.Model):
     source_reference = fields.Char(index=True)
     import_batch_id = fields.Many2one('gt.dairy.collection.import', readonly=True, check_company=True, ondelete='restrict', index=True)
     rate_chart_id = fields.Many2one('gt.dairy.rate.chart', readonly=True, check_company=True, ondelete='restrict', index=True)
-    rate_chart_reference = fields.Char(readonly=True)
+    rate_chart_reference = fields.Char(readonly=True, index=True)
     rate_revision = fields.Integer(readonly=True)
     pricing_method = fields.Selection(METHOD, readonly=True)
     unit_rate = fields.Float(digits=(16, 6), readonly=True, aggregator=False)
@@ -249,8 +249,9 @@ class Collection(models.Model):
 
     def _duplicates(self, exclude=None):
         for r in self:
+            excluded_ids = (r._origin.ids or []) + (exclude or [])
             domain = [(k, '=', r[k].id if k.endswith('_id') else r[k]) for k in IDENTITY]
-            domain += [('state', 'in', ACTIVE), ('id', 'not in', (r._origin.ids or []) + (exclude or []))]
+            domain += [('state', 'in', ACTIVE), ('id', 'not in', excluded_ids)]
             if r.correction_of_id:
                 domain += [('id', '!=', r.correction_of_id.id)]
             domain += ['|', ('correction_of_id', '=', False), ('state', '=', 'approved')]
@@ -260,7 +261,7 @@ class Collection(models.Model):
             if r.source_reference:
                 existing = self.search([('company_id', '=', r.company_id.id), ('center_id', '=', r.center_id.id),
                     ('source_type', '=', r.source_type), ('source_reference', '=', r.source_reference),
-                    ('id', 'not in', r._origin.ids)], limit=1)
+                    ('id', 'not in', excluded_ids)], limit=1)
                 if existing:
                     raise ValidationError(_('Source reference already used by %s.', existing.name))
 
